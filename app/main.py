@@ -30,6 +30,7 @@ from app.routers import (
     sliders,
     store,
     store_custom_domains,
+    store_page_layouts,
     store_settings,
     storefront_templates,
     support_tickets,
@@ -143,6 +144,7 @@ app.include_router(blog_posts.router, prefix=api_prefix)
 app.include_router(seo_pages.router, prefix=api_prefix)
 app.include_router(store_settings.router, prefix=api_prefix)
 app.include_router(store_custom_domains.router, prefix=api_prefix)
+app.include_router(store_page_layouts.router, prefix=api_prefix)
 app.include_router(storefront_templates.router, prefix=api_prefix)
 app.include_router(store.router, prefix=api_prefix)
 

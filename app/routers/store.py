@@ -135,6 +135,17 @@ def store_meta_catalog_feed(tenant_slug: str, db: Session = Depends(get_db)) -> 
         raise_http(exc)
 
 
+@router.get("/{tenant_slug}/page-layout")
+def store_page_layout(tenant_slug: str, db: Session = Depends(get_db)) -> dict:
+    from app.services.store_page_layout_service import StorePageLayoutService
+
+    try:
+        tenant_id = _tenant_id_for_slug(db, tenant_slug)
+        return StorePageLayoutService(db, tenant_id).get_public_layout().model_dump()
+    except AppError as exc:
+        raise_http(exc)
+
+
 @router.get(
     "/{tenant_slug}/storefront-templates",
     response_model=list[CustomStorefrontTemplatePublicOut],
