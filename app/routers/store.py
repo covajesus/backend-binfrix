@@ -71,6 +71,24 @@ def store_info_by_id(tenant_id: str, db: Session = Depends(get_db)) -> dict:
         raise_http(exc)
 
 
+@router.get("/by-host/{hostname}/info")
+def store_info_by_host(hostname: str, db: Session = Depends(get_db)) -> dict:
+    try:
+        return _service(db).get_store_info_by_host(hostname)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.get("/tls-allow")
+def store_tls_allow(domain: str = "", db: Session = Depends(get_db)) -> dict:
+    from app.services.store_custom_domain_service import StoreCustomDomainService
+
+    allowed = StoreCustomDomainService(db).tls_allowed(domain)
+    if not allowed:
+        raise_http(AppError("Dominio no autorizado", 404))
+    return {"ok": True, "domain": domain}
+
+
 @router.get("/{tenant_slug}/info")
 def store_info(tenant_slug: str, db: Session = Depends(get_db)) -> dict:
     try:

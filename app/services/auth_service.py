@@ -32,7 +32,7 @@ from app.services.base import BaseService
 from app.services.store_sample_service import StoreSampleService
 from app.services.store_settings_service import StoreSettingsService
 from app.utils.license_billing import initial_monthly_period
-from app.utils.license_plans import PLAN_FULL, PRINCIPAL_MEMBERSHIP_ROLE, max_users_for_plan
+from app.utils.license_plans import PLAN_STANDARD, PRINCIPAL_MEMBERSHIP_ROLE, max_users_for_plan
 from app.utils.slugs import slugify_store_name
 
 
@@ -220,15 +220,16 @@ class AuthService(BaseService):
             )
         )
         starts_at, ends_at = initial_monthly_period(date.today())
+        # Self-serve signup always starts on Standard (1 principal user).
         self.db.add(
             TenantLicense(
                 tenant_id=tenant.id,
                 platform_product_id="ecommerce-b2c",
                 status="active",
-                plan=PLAN_FULL,
+                plan=PLAN_STANDARD,
                 starts_at=starts_at,
                 ends_at=ends_at,
-                max_users=max_users_for_plan(PLAN_FULL),
+                max_users=max_users_for_plan(PLAN_STANDARD),
             )
         )
         self.db.flush()

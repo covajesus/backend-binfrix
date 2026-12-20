@@ -9,6 +9,7 @@ from app.models.slider import Slider
 from app.models.help_page import HelpPage
 from app.models.landing_page import LandingPage
 from app.models.store_settings import StoreSettings
+from app.models.store_custom_domain import StoreCustomDomain
 from app.models.custom_storefront_template import CustomStorefrontTemplate
 from app.models.contact_message import ContactMessage
 from app.models.blog_post import BlogPost
@@ -34,6 +35,7 @@ __all__ = [
     "HelpPage",
     "LandingPage",
     "StoreSettings",
+    "StoreCustomDomain",
     "CustomStorefrontTemplate",
     "ContactMessage",
     "BlogPost",

@@ -53,6 +53,15 @@ class StoreService(BaseService):
             "slug": tenant.slug,
         }
 
+    def get_store_info_by_host(self, hostname: str) -> dict:
+        from app.services.store_custom_domain_service import StoreCustomDomainService
+
+        row = StoreCustomDomainService(self.db).resolve_active_hostname(hostname)
+        tenant = self.db.get(Tenant, row.tenant_id)
+        if tenant is None:
+            raise NotFoundError("Tienda no encontrada")
+        return self.get_store_info(tenant.slug)
+
     def get_store_info_by_id(self, tenant_id: str) -> dict:
         row = (
             self.db.query(Tenant)

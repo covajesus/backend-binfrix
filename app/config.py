@@ -28,12 +28,17 @@ class Settings(BaseSettings):
         "https://admin.binfrix.io,https://binfrix.io,"
         "https://tienda.binfrix.io,https://ecommerce.binfrix.io,"
         "https://binfrix-ecommerce.firebaseapp.com,"
-        "https://binfrix-ecommerce.web.app"
+        "https://binfrix-ecommerce.web.app,"
+        "https://binfrix-ecommerce-e9d35.firebaseapp.com,"
+        "https://binfrix-ecommerce-e9d35.web.app"
     )
     # Allows any https://*.binfrix.io storefront (wildcard subdomains).
     cors_origin_regex: str = r"https://([a-z0-9-]+\.)*binfrix\.io"
     api_public_url: str = "http://localhost:8097"
     ecommerce_public_url: str = "http://localhost:5174"
+    # CNAME/A target merchants point custom domains at. Caddy on-demand TLS serves this host.
+    storefront_cname_target: str = "stores.binfrix.io"
+    storefront_origin_url: str = "https://binfrix-ecommerce-e9d35.web.app"
     google_client_id: str = ""
     # While True, monthly licenses auto-extend one calendar month at a time (free tier).
     license_auto_renew_free: bool = True

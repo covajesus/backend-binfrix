@@ -1,0 +1,25 @@
+# On-demand HTTPS front for merchant custom domains.
+# Point stores.binfrix.io (A/AAAA) to this Caddy host.
+# Merchants CNAME www.theirdomain.com → stores.binfrix.io
+#
+# Caddy asks the API before issuing a certificate:
+#   GET /api/v1/store/tls-allow?domain=www.mitienda.com
+
+{
+	email hola@binfrix.io
+	on_demand_tls {
+		ask http://127.0.0.1:8097/api/v1/store/tls-allow
+	}
+}
+
+stores.binfrix.io, https:// {
+	tls {
+		on_demand
+	}
+
+	encode gzip
+	reverse_proxy https://binfrix-ecommerce-e9d35.web.app {
+		header_up Host binfrix-ecommerce-e9d35.web.app
+		header_up X-Forwarded-Host {host}
+	}
+}

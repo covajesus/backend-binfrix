@@ -359,6 +359,17 @@ class StoreSettingsService(BaseService):
             raise ConflictError("Tenant no definido")
         return self.get_or_create(self.tenant_id)
 
+    def update_settings_store_url(self, store_url: str) -> None:
+        """Set the public store URL without committing; caller owns the transaction."""
+        if not self.tenant_id:
+            raise ConflictError("Tenant no definido")
+        row = self._get_row(self.tenant_id)
+        if row is None:
+            defaults = self._defaults()
+            row = StoreSettings(tenant_id=self.tenant_id, **defaults)
+            self.db.add(row)
+        row.store_url = store_url.strip()
+
     def update_settings(self, payload: StoreSettingsUpdate) -> StoreSettingsOut:
         if not self.tenant_id:
             raise ConflictError("Tenant no definido")

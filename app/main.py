@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -28,11 +29,14 @@ from app.routers import (
     seo_pages,
     sliders,
     store,
+    store_custom_domains,
     store_settings,
     storefront_templates,
     support_tickets,
     tenants,
 )
+from app.middleware.custom_domain_cors import CustomDomainCORSMiddleware
+from app.services.store_custom_domain_service import StoreCustomDomainService
 
 settings = get_settings()
 
@@ -59,7 +63,23 @@ async def lifespan(_: FastAPI):
     except Exception:
         logger.exception("Error al iniciar base de datos")
         raise
-    yield
+
+    async def _verify_pending_domains() -> None:
+        while True:
+            await asyncio.sleep(60)
+            db = SessionLocal()
+            try:
+                StoreCustomDomainService(db).verify_pending()
+            except Exception:
+                logger.exception("Error verificando dominios personalizados")
+            finally:
+                db.close()
+
+    watcher = asyncio.create_task(_verify_pending_domains())
+    try:
+        yield
+    finally:
+        watcher.cancel()
 
 
 app = FastAPI(
@@ -78,6 +98,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Outer middleware: verified custom domains are not in the static CORS list.
+app.add_middleware(CustomDomainCORSMiddleware)
 
 
 @app.exception_handler(HTTPException)
@@ -120,6 +142,7 @@ app.include_router(contact_messages.router, prefix=api_prefix)
 app.include_router(blog_posts.router, prefix=api_prefix)
 app.include_router(seo_pages.router, prefix=api_prefix)
 app.include_router(store_settings.router, prefix=api_prefix)
+app.include_router(store_custom_domains.router, prefix=api_prefix)
 app.include_router(storefront_templates.router, prefix=api_prefix)
 app.include_router(store.router, prefix=api_prefix)
 
