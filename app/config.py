@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     ecommerce_public_url: str = "http://localhost:5174"
     # CNAME/A target merchants point custom domains at. Caddy on-demand TLS serves this host.
     storefront_cname_target: str = "stores.binfrix.io"
+    # Public IPv4 of the Apache host that terminates HTTPS for merchant custom domains.
+    storefront_server_ipv4: str = "160.153.181.32"
     storefront_origin_url: str = "https://binfrix-ecommerce-e9d35.web.app"
     google_client_id: str = ""
     # While True, monthly licenses auto-extend one calendar month at a time (free tier).

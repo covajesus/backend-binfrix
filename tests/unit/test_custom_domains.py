@@ -1,5 +1,6 @@
 from app.utils.custom_domains import (
     dns_points_to_target,
+    hostname_aliases,
     is_apex_hostname,
     is_valid_custom_hostname,
     normalize_hostname,
@@ -19,6 +20,12 @@ def test_rejects_platform_and_invalid_hosts():
 def test_apex_hostname_detection():
     assert is_apex_hostname("mitienda.com") is True
     assert is_apex_hostname("www.mitienda.com") is False
+
+
+def test_hostname_aliases_pair_apex_and_www():
+    assert hostname_aliases("comfyhonduras.com") == ["comfyhonduras.com", "www.comfyhonduras.com"]
+    assert hostname_aliases("www.comfyhonduras.com") == ["www.comfyhonduras.com", "comfyhonduras.com"]
+    assert hostname_aliases("shop.mitienda.com") == ["shop.mitienda.com"]
 
 
 def test_dns_match_accepts_cname_or_shared_a_records():

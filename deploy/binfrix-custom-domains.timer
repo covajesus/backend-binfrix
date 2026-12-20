@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Binfrix custom-domain HTTPS provisioning every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Unit=binfrix-custom-domains.service
+
+[Install]
+WantedBy=timers.target

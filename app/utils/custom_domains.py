@@ -73,6 +73,21 @@ def is_apex_hostname(hostname: str) -> bool:
     return len(labels) == 2
 
 
+def hostname_aliases(hostname: str) -> list[str]:
+    """Return the hostname plus its apex/www counterpart when that pair shares a store."""
+    host = normalize_hostname(hostname)
+    if not host:
+        return []
+    aliases = [host]
+    if host.startswith("www."):
+        base = host[4:]
+        if is_apex_hostname(base):
+            aliases.append(base)
+    elif is_apex_hostname(host):
+        aliases.append(f"www.{host}")
+    return aliases
+
+
 def relative_dns_name(hostname: str) -> str:
     if is_apex_hostname(hostname):
         return "@"

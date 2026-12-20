@@ -26,8 +26,13 @@ def active_custom_hostnames() -> set[str]:
 
     db = SessionLocal()
     try:
+        from app.utils.custom_domains import hostname_aliases
+
         hosts = StoreCustomDomainRepository(db).list_registered_hostnames()
-        _cached_hosts = {host.lower() for host in hosts}
+        expanded: set[str] = set()
+        for host in hosts:
+            expanded.update(hostname_aliases(host))
+        _cached_hosts = expanded
         _cached_at = now
         return _cached_hosts
     except Exception:

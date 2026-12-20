@@ -28,6 +28,25 @@ class StoreCustomDomainRepository:
             .first()
         )
 
+    def find_by_hostname_or_alias(self, hostname: str) -> StoreCustomDomain | None:
+        """Find an exact hostname, then the matching apex or www hostname."""
+        from app.utils.custom_domains import hostname_aliases
+
+        aliases = hostname_aliases(hostname)
+        if not aliases:
+            return None
+        exact = self.find_by_hostname(aliases[0])
+        if exact is not None:
+            return exact
+        for alias in aliases[1:]:
+            row = self.find_by_hostname(alias)
+            if row is not None:
+                return row
+        return None
+
+    def list_all(self) -> list[StoreCustomDomain]:
+        return self.db.query(StoreCustomDomain).order_by(StoreCustomDomain.hostname).all()
+
     def list_pending(self) -> list[StoreCustomDomain]:
         return (
             self.db.query(StoreCustomDomain)

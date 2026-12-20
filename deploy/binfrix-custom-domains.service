@@ -1,0 +1,10 @@
+[Unit]
+Description=Provision HTTPS for Binfrix merchant custom domains
+After=network-online.target apache2.service binfrix.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/var/www/api.binfrix.io/public_html
+ExecStart=/var/www/api.binfrix.io/public_html/venv/bin/python /var/www/api.binfrix.io/public_html/scripts/provision_custom_domains.py

@@ -17,13 +17,13 @@ from app.services.base import BaseService
 from app.services.custom_domain_cache import invalidate_custom_domain_cache
 from app.services.store_settings_service import StoreSettingsService
 from app.utils.custom_domains import (
-    dns_points_to_target,
+    hostname_aliases,
     is_apex_hostname,
     is_valid_custom_hostname,
     normalize_hostname,
     relative_dns_name,
 )
-from app.utils.dns_lookup import lookup_cname_chain, lookup_ips, lookup_txt
+from app.utils.dns_lookup import lookup_ips, lookup_txt
 
 
 class StoreCustomDomainService(BaseService):
@@ -41,36 +41,28 @@ class StoreCustomDomainService(BaseService):
     def _platform_store_url(self, slug: str) -> str:
         return f"https://{slug}.binfrix.io"
 
+    def _server_ipv4(self) -> str:
+        return self.settings.storefront_server_ipv4.strip()
+
     def _dns_records(self, hostname: str, token: str) -> list[DnsRecordOut]:
-        target = self._cname_target()
+        server_ip = self._server_ipv4()
         records: list[DnsRecordOut] = []
         if is_apex_hostname(hostname):
-            ips = sorted(lookup_ips(target))
-            if ips:
-                for ip in ips:
-                    record_type = "AAAA" if ":" in ip else "A"
-                    records.append(
-                        DnsRecordOut(type=record_type, name="@", host=hostname, value=ip)
-                    )
-            else:
-                records.append(
-                    DnsRecordOut(type="A", name="@", host=hostname, value=target)
-                )
+            records.append(DnsRecordOut(type="A", name="@", host=hostname, value=server_ip))
             records.append(
-                DnsRecordOut(
-                    type="CNAME",
-                    name="www",
-                    host=f"www.{hostname}",
-                    value=target,
-                )
+                DnsRecordOut(type="A", name="www", host=f"www.{hostname}", value=server_ip)
             )
+        elif hostname.startswith("www.") and is_apex_hostname(hostname[4:]):
+            apex = hostname[4:]
+            records.append(DnsRecordOut(type="A", name="@", host=apex, value=server_ip))
+            records.append(DnsRecordOut(type="A", name="www", host=hostname, value=server_ip))
         else:
             records.append(
                 DnsRecordOut(
-                    type="CNAME",
+                    type="A",
                     name=relative_dns_name(hostname),
                     host=hostname,
-                    value=target,
+                    value=server_ip,
                 )
             )
         records.append(
@@ -112,9 +104,10 @@ class StoreCustomDomainService(BaseService):
         if not is_valid_custom_hostname(hostname):
             raise AppError("El dominio no es válido. Usa un host como www.mitienda.com", 400)
 
-        taken = self.repo.find_by_hostname(hostname)
-        if taken is not None and taken.tenant_id != self.tenant_id:
-            raise ConflictError("Ese dominio ya está conectado a otra tienda")
+        for candidate in hostname_aliases(hostname):
+            taken = self.repo.find_by_hostname(candidate)
+            if taken is not None and taken.tenant_id != self.tenant_id:
+                raise ConflictError("Ese dominio ya está conectado a otra tienda")
 
         row = self.repo.get_for_tenant()
         token = secrets.token_hex(16)
@@ -161,7 +154,7 @@ class StoreCustomDomainService(BaseService):
 
     def resolve_active_hostname(self, raw_hostname: str) -> StoreCustomDomain:
         hostname = normalize_hostname(raw_hostname)
-        row = StoreCustomDomainRepository(self.db).find_by_hostname(hostname)
+        row = StoreCustomDomainRepository(self.db).find_by_hostname_or_alias(hostname)
         if row is None:
             raise NotFoundError("Tienda no encontrada")
         if row.status != "active":
@@ -177,12 +170,14 @@ class StoreCustomDomainService(BaseService):
             return False
         if hostname == self._cname_target():
             return True
-        row = StoreCustomDomainRepository(self.db).find_by_hostname(hostname)
+        row = StoreCustomDomainRepository(self.db).find_by_hostname_or_alias(hostname)
         if row is None:
             return False
         if row.status != "active":
             self._verify_row(row, persist=True)
-        return row.status == "active" or self._dns_ready(row)
+        if row.status == "active":
+            return True
+        return self._host_points_to_server(hostname)
 
     def verify_pending(self) -> None:
         for row in StoreCustomDomainRepository(self.db).list_pending():
@@ -193,21 +188,34 @@ class StoreCustomDomainService(BaseService):
         values = lookup_txt(f"_binfrix.{row.hostname}")
         return expected in values
 
-    def _dns_ready(self, row: StoreCustomDomain) -> bool:
-        target = self._cname_target()
+    def _host_points_to_server(self, hostname: str) -> bool:
+        server_ip = self._server_ipv4()
+        if not server_ip:
+            return False
         try:
-            chain = lookup_cname_chain(row.hostname)
-            host_ips = lookup_ips(row.hostname)
-            target_ips = lookup_ips(target)
+            host_ips = lookup_ips(hostname)
         except httpx.HTTPError:
             return False
-        return dns_points_to_target(
-            hostname=row.hostname,
-            cname_target=target,
-            cname_chain=chain,
-            host_ips=host_ips,
-            target_ips=target_ips,
-        )
+        return host_ips == {server_ip}
+
+    def _dns_ready(self, row: StoreCustomDomain) -> bool:
+        return any(self._host_points_to_server(alias) for alias in hostname_aliases(row.hostname))
+
+    def list_for_provisioning(self) -> list[dict]:
+        """Return registered custom domains and their www/apex aliases for certificate automation."""
+        items: list[dict] = []
+        for row in StoreCustomDomainRepository(self.db).list_all():
+            for hostname in hostname_aliases(row.hostname):
+                items.append(
+                    {
+                        "hostname": hostname,
+                        "registered_hostname": row.hostname,
+                        "status": row.status,
+                        "dns_ready": self._host_points_to_server(hostname),
+                        "owner_verified": row.status == "active" or self._txt_verified(row),
+                    }
+                )
+        return items
 
     def _verify_row(self, row: StoreCustomDomain, persist: bool) -> None:
         routing_ok = self._dns_ready(row)
@@ -226,13 +234,13 @@ class StoreCustomDomainService(BaseService):
             row.status = "pending"
             row.last_error = (
                 "El dominio está verificado, pero aún no apunta a "
-                f"{self._cname_target()}"
+                f"{self._server_ipv4()}"
             )
         else:
             row.status = "pending"
             row.last_error = (
-                "Aún no vemos el CNAME/A hacia "
-                f"{self._cname_target()}. Espera la propagación DNS y vuelve a verificar."
+                "Aún no vemos el registro A hacia "
+                f"{self._server_ipv4()}. Espera la propagación DNS y vuelve a verificar."
             )
         if persist:
             self.commit()
