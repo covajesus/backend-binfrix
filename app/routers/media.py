@@ -1,6 +1,6 @@
 """Upload and serve images used by the admin panel and storefronts."""
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -18,11 +18,15 @@ class MediaUploadOut(BaseModel):
 
 @router.post("/images", response_model=MediaUploadOut, status_code=201)
 async def upload_image(
+    request: Request,
     file: UploadFile = File(...),
     _: User = Depends(get_current_user),
 ) -> MediaUploadOut:
+    forwarded_host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+    forwarded_proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    request_base_url = f"{forwarded_proto}://{forwarded_host}" if forwarded_host else ""
     try:
-        url = await MediaService().save_image(file)
+        url = await MediaService().save_image(file, request_base_url)
     except AppError as exc:
         raise_http(exc)
     return MediaUploadOut(url=url)

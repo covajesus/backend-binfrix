@@ -41,7 +41,7 @@ def detect_image(content: bytes) -> tuple[str, str] | None:
 class MediaService:
     """Validates uploaded images and saves them on disk."""
 
-    async def save_image(self, upload: UploadFile) -> str:
+    async def save_image(self, upload: UploadFile, request_base_url: str = "") -> str:
         content = await upload.read(MAX_IMAGE_BYTES + 1)
         if not content:
             raise AppError("The image file is empty", 400)
@@ -57,6 +57,10 @@ class MediaService:
         (MEDIA_DIR / filename).write_bytes(content)
 
         base = get_settings().api_public_url.rstrip("/")
+        if request_base_url and ("localhost" in base or "127.0.0.1" in base):
+            request_base = request_base_url.rstrip("/")
+            if "localhost" not in request_base and "127.0.0.1" not in request_base:
+                base = request_base
         prefix = get_settings().api_prefix.rstrip("/")
         return f"{base}{prefix}/media/files/{filename}"
 
