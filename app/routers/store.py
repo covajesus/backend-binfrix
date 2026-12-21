@@ -219,6 +219,19 @@ def store_catalog(tenant_slug: str, db: Session = Depends(get_db)) -> list[Catal
         raise_http(exc)
 
 
+@router.get("/{tenant_slug}/catalog/best-sellers", response_model=list[CatalogProductOut])
+def store_best_sellers(
+    tenant_slug: str,
+    limit: int = 24,
+    db: Session = Depends(get_db),
+) -> list[CatalogProductOut]:
+    """Active products ranked by quantity sold in the store orders."""
+    try:
+        return _service(db).list_best_sellers(tenant_slug, limit)
+    except AppError as exc:
+        raise_http(exc)
+
+
 @router.get("/{tenant_slug}/catalog/{item_id}", response_model=CatalogProductOut)
 def store_catalog_item(
     tenant_slug: str,

@@ -10,8 +10,8 @@ from app.services.base import BaseService
 
 
 def default_blocks() -> list[PageBlock]:
-    """Start a custom layout with the active storefront template as its base."""
-    return [PageBlock(id="template-base", type="template", props={})]
+    """Start the editor with an empty page."""
+    return []
 
 
 class StorePageLayoutService(BaseService):
@@ -36,6 +36,8 @@ class StorePageLayoutService(BaseService):
 
     def save_layout(self, payload: StorePageLayoutUpdate) -> StorePageLayoutOut:
         ids = [block.id for block in payload.blocks]
+        for block in payload.blocks:
+            ids.extend(child.id for child in block.children)
         if len(ids) != len(set(ids)):
             raise AppError("Each block must have a unique id", 400)
 
@@ -59,6 +61,4 @@ class StorePageLayoutService(BaseService):
                 blocks.append(PageBlock.model_validate(item))
             except ValueError:
                 continue
-        if not blocks and not row.enabled:
-            blocks = default_blocks()
         return StorePageLayoutOut(enabled=bool(row.enabled), blocks=blocks)

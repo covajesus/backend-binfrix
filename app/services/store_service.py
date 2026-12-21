@@ -132,6 +132,47 @@ class StoreService(BaseService):
             .all()
         )
 
+    def list_best_sellers(self, tenant_slug: str, limit: int = 24) -> list[CatalogProduct]:
+        """Return active products ordered by units sold in non-cancelled orders."""
+        tenant = self._get_public_tenant(tenant_slug)
+        products = (
+            self.db.query(CatalogProduct)
+            .filter(CatalogProduct.tenant_id == tenant.id, CatalogProduct.status == "active")
+            .all()
+        )
+        by_id = {product.id: product for product in products}
+        by_sku = {product.sku.strip().lower(): product for product in products if product.sku}
+        by_title = {product.title.strip().lower(): product for product in products if product.title}
+
+        sold: dict[str, int] = {}
+        orders = (
+            self.db.query(Order)
+            .filter(Order.tenant_id == tenant.id, Order.status != "cancelled")
+            .all()
+        )
+        for order in orders:
+            for item in order.items or []:
+                if not isinstance(item, dict):
+                    continue
+                product = by_id.get(str(item.get("id") or ""))
+                if product is None:
+                    product = by_sku.get(str(item.get("sku") or "").strip().lower())
+                if product is None:
+                    product = by_title.get(str(item.get("product_title") or "").strip().lower())
+                if product is None:
+                    continue
+                try:
+                    quantity = max(0, int(item.get("quantity") or 0))
+                except (TypeError, ValueError):
+                    quantity = 0
+                sold[product.id] = sold.get(product.id, 0) + quantity
+
+        ranked = sorted(
+            (product for product in products if sold.get(product.id, 0) > 0),
+            key=lambda product: (-sold[product.id], product.title.lower()),
+        )
+        return ranked[: max(1, min(limit, 24))]
+
     def get_catalog_item(self, tenant_slug: str, item_id: str) -> CatalogProduct:
         tenant = self._get_public_tenant(tenant_slug)
         item = (

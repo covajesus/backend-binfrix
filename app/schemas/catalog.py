@@ -16,6 +16,7 @@ class CatalogProductCreate(BaseModel):
     color_images: dict[str, list[str]] = {}
     variants: list[dict] = []
     variant_mode: str | None = None
+    is_featured: bool = False
 
 
 class CatalogProductUpdate(BaseModel):
@@ -31,6 +32,7 @@ class CatalogProductUpdate(BaseModel):
     color_images: dict[str, list[str]] | None = None
     variants: list[dict] | None = None
     variant_mode: str | None = None
+    is_featured: bool | None = None
 
 
 class CatalogProductOut(BaseModel):
@@ -47,6 +49,7 @@ class CatalogProductOut(BaseModel):
     color_images: dict
     variants: list
     variant_mode: str | None
+    is_featured: bool = False
     created_at: datetime
     updated_at: datetime
 

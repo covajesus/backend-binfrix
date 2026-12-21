@@ -11,7 +11,12 @@ BlockType = Literal[
     "image",
     "button",
     "products",
+    "featured_products",
+    "best_sellers",
     "categories",
+    "search",
+    "columns",
+    "menu",
 ]
 
 ALLOWED_PROP_KEYS = {
@@ -25,7 +30,16 @@ ALLOWED_PROP_KEYS = {
     "background",
     "text_color",
     "limit",
+    "columns",
+    "column",
+    "placeholder",
+    "menu_direction",
+    "links",
+    "link_index",
 }
+
+MAX_CHILDREN = 24
+MAX_LINKS = 20
 
 
 def _safe_url(value: str) -> str:
@@ -38,12 +52,49 @@ def _safe_url(value: str) -> str:
     return ""
 
 
+def _is_hex_color(value: str) -> bool:
+    if not value:
+        return True
+    if not value.startswith("#") or len(value) not in {4, 7}:
+        return False
+    return all(char in "0123456789abcdefABCDEF" for char in value[1:])
+
+
+def _clean_int(raw: Any, minimum: int, maximum: int, fallback: int) -> int:
+    try:
+        return max(minimum, min(maximum, int(raw)))
+    except (TypeError, ValueError):
+        return fallback
+
+
+def _clean_links(raw: Any) -> list[dict[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    links: list[dict[str, str]] = []
+    for item in raw[:MAX_LINKS]:
+        if not isinstance(item, dict):
+            continue
+        label = str(item.get("label") or "").strip()[:120]
+        url = _safe_url(str(item.get("url") or ""))
+        link = {"label": label, "url": url or "/"}
+        align = item.get("align")
+        if align in {"left", "center", "right"}:
+            link["align"] = align
+        for key in ("background", "text_color"):
+            color = str(item.get(key) or "").strip()
+            if color and _is_hex_color(color):
+                link[key] = color
+        links.append(link)
+    return links
+
+
 class PageBlock(BaseModel):
-    """One block placed on the home page."""
+    """One block placed on the home page, optionally containing nested blocks."""
 
     id: str = Field(min_length=1, max_length=64)
     type: BlockType
     props: dict[str, Any] = Field(default_factory=dict)
+    children: list["PageBlock"] = Field(default_factory=list, max_length=MAX_CHILDREN)
 
     @field_validator("props")
     @classmethod
@@ -55,12 +106,17 @@ class PageBlock(BaseModel):
             if key in {"image_url", "button_url"}:
                 cleaned[key] = _safe_url(str(raw or ""))
             elif key == "limit":
-                try:
-                    cleaned[key] = max(1, min(24, int(raw)))
-                except (TypeError, ValueError):
-                    cleaned[key] = 8
+                cleaned[key] = _clean_int(raw, 1, 24, 8)
+            elif key == "columns":
+                cleaned[key] = _clean_int(raw, 1, 4, 2)
+            elif key == "column":
+                cleaned[key] = _clean_int(raw, 0, 3, 0)
             elif key == "align":
                 cleaned[key] = raw if raw in {"left", "center", "right"} else "left"
+            elif key == "menu_direction":
+                cleaned[key] = raw if raw in {"horizontal", "vertical"} else "horizontal"
+            elif key == "links":
+                cleaned[key] = _clean_links(raw)
             elif key in {"background", "text_color"}:
                 color = str(raw or "").strip()
                 cleaned[key] = color if _is_hex_color(color) else ""
@@ -68,13 +124,13 @@ class PageBlock(BaseModel):
                 cleaned[key] = str(raw or "")[:2000]
         return cleaned
 
-
-def _is_hex_color(value: str) -> bool:
-    if not value:
-        return True
-    if not value.startswith("#") or len(value) not in {4, 7}:
-        return False
-    return all(char in "0123456789abcdefABCDEF" for char in value[1:])
+    @field_validator("children")
+    @classmethod
+    def reject_nested_columns(cls, value: list["PageBlock"]) -> list["PageBlock"]:
+        for child in value:
+            if child.type == "columns" or child.children:
+                raise ValueError("Columns cannot contain other column layouts")
+        return value
 
 
 class StorePageLayoutUpdate(BaseModel):

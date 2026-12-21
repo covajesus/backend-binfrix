@@ -48,6 +48,7 @@ class CatalogService(BaseService):
             "color_images": product.color_images,
             "variants": product.variants,
             "variant_mode": product.variant_mode,
+            "is_featured": bool(product.is_featured),
         }
         data = normalize_catalog_payload({**current, **payload.model_dump(exclude_unset=True)})
         for field in data:
