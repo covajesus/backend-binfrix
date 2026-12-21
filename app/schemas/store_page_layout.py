@@ -1,5 +1,6 @@
 """DTOs for the storefront home-page block layout."""
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -17,6 +18,8 @@ BlockType = Literal[
     "search",
     "columns",
     "menu",
+    "slider",
+    "contact",
 ]
 
 ALLOWED_PROP_KEYS = {
@@ -36,7 +39,32 @@ ALLOWED_PROP_KEYS = {
     "menu_direction",
     "links",
     "link_index",
+    "slides",
+    "fields",
+    "autoplay",
+    "success_message",
+    "source",
+    "show_button_icon",
+    "button_icon",
+    "button_icon_position",
+    "button_background",
+    "button_text_color",
 }
+
+BUTTON_ICONS = {
+    "paper-plane",
+    "envelope",
+    "paper-plane-regular",
+    "arrow-right",
+    "check",
+    "comment",
+    "phone",
+    "whatsapp",
+}
+
+FIELD_TYPES = {"text", "email", "tel", "textarea", "number"}
+MAX_FIELDS = 20
+MAX_SLIDES = 12
 
 MAX_CHILDREN = 24
 MAX_LINKS = 20
@@ -88,6 +116,48 @@ def _clean_links(raw: Any) -> list[dict[str, str]]:
     return links
 
 
+def _clean_slides(raw: Any) -> list[dict[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    slides: list[dict[str, str]] = []
+    for item in raw[:MAX_SLIDES]:
+        if not isinstance(item, dict):
+            continue
+        slides.append(
+            {
+                "title": str(item.get("title") or "").strip()[:200],
+                "subtitle": str(item.get("subtitle") or "").strip()[:300],
+                "image_url": _safe_url(str(item.get("image_url") or "")),
+                "button_label": str(item.get("button_label") or "").strip()[:120],
+                "button_url": _safe_url(str(item.get("button_url") or "")) or "/",
+            }
+        )
+    return slides
+
+
+def _clean_fields(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    fields: list[dict[str, Any]] = []
+    for index, item in enumerate(raw[:MAX_FIELDS]):
+        if not isinstance(item, dict):
+            continue
+        field_type = item.get("type") if item.get("type") in FIELD_TYPES else "text"
+        field_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(item.get("id") or f"field-{index + 1}"))[:64]
+        fields.append(
+            {
+                "id": field_id or f"field-{index + 1}",
+                "label": str(item.get("label") or "").strip()[:120],
+                "placeholder": str(item.get("placeholder") or "").strip()[:200],
+                "type": field_type,
+                "required": bool(item.get("required")),
+            }
+        )
+        if item.get("width") in {"half", "full"}:
+            fields[-1]["width"] = item["width"]
+    return fields
+
+
 class PageBlock(BaseModel):
     """One block placed on the home page, optionally containing nested blocks."""
 
@@ -117,7 +187,19 @@ class PageBlock(BaseModel):
                 cleaned[key] = raw if raw in {"horizontal", "vertical"} else "horizontal"
             elif key == "links":
                 cleaned[key] = _clean_links(raw)
-            elif key in {"background", "text_color"}:
+            elif key == "slides":
+                cleaned[key] = _clean_slides(raw)
+            elif key == "fields":
+                cleaned[key] = _clean_fields(raw)
+            elif key in {"autoplay", "show_button_icon"}:
+                cleaned[key] = bool(raw)
+            elif key == "button_icon":
+                cleaned[key] = raw if raw in BUTTON_ICONS else "paper-plane"
+            elif key == "button_icon_position":
+                cleaned[key] = raw if raw in {"left", "right"} else "left"
+            elif key == "source":
+                cleaned[key] = raw if raw in {"store", "custom"} else "store"
+            elif key in {"background", "text_color", "button_background", "button_text_color"}:
                 color = str(raw or "").strip()
                 cleaned[key] = color if _is_hex_color(color) else ""
             else:
