@@ -20,6 +20,8 @@ from app.routers import (
     dashboard,
     help_pages,
     landing_pages,
+    media,
+    store_pages,
     licenses,
     orders,
     payments,
@@ -122,6 +124,42 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     return JSONResponse(status_code=exc.status_code, content={"detail": detail})
 
 
+def _cors_headers_for(request: Request) -> dict[str, str]:
+    """Unhandled errors bypass the CORS middleware, so attach the headers here."""
+    origin = request.headers.get("origin", "")
+    if not origin:
+        return {}
+    import re
+
+    allowed = origin in settings.cors_origin_list
+    pattern = settings.cors_origin_regex.strip()
+    if not allowed and pattern and re.fullmatch(pattern, origin):
+        allowed = True
+    if not allowed:
+        from app.services.custom_domain_cache import is_active_custom_origin
+
+        allowed = is_active_custom_origin(origin)
+    if not allowed:
+        return {}
+    return {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Credentials": "true",
+        "Vary": "Origin",
+    }
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    import logging
+
+    logging.getLogger("binfrix").exception("Unhandled API error on %s", request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "No se pudo completar la operación. Inténtalo de nuevo."},
+        headers=_cors_headers_for(request),
+    )
+
+
 api_prefix = settings.api_prefix
 app.include_router(auth.router, prefix=api_prefix)
 app.include_router(roles.router, prefix=api_prefix)
@@ -145,6 +183,8 @@ app.include_router(seo_pages.router, prefix=api_prefix)
 app.include_router(store_settings.router, prefix=api_prefix)
 app.include_router(store_custom_domains.router, prefix=api_prefix)
 app.include_router(store_page_layouts.router, prefix=api_prefix)
+app.include_router(store_pages.router, prefix=api_prefix)
+app.include_router(media.router, prefix=api_prefix)
 app.include_router(storefront_templates.router, prefix=api_prefix)
 app.include_router(store.router, prefix=api_prefix)
 

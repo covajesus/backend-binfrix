@@ -12,6 +12,7 @@ from app.models.store_settings import StoreSettings
 from app.models.store_custom_domain import StoreCustomDomain
 from app.models.custom_storefront_template import CustomStorefrontTemplate
 from app.models.store_page_layout import StorePageLayout
+from app.models.store_page import StorePage
 from app.models.contact_message import ContactMessage
 from app.models.blog_post import BlogPost
 from app.models.seo_page import SeoPage
@@ -39,6 +40,7 @@ __all__ = [
     "StoreCustomDomain",
     "CustomStorefrontTemplate",
     "StorePageLayout",
+    "StorePage",
     "ContactMessage",
     "BlogPost",
     "SeoPage",

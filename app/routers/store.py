@@ -146,6 +146,18 @@ def store_page_layout(tenant_slug: str, db: Session = Depends(get_db)) -> dict:
         raise_http(exc)
 
 
+@router.get("/{tenant_slug}/pages/{page_slug}")
+def store_page(tenant_slug: str, page_slug: str, db: Session = Depends(get_db)) -> dict:
+    """Public content of one published storefront page."""
+    from app.services.store_page_service import StorePageService
+
+    try:
+        tenant_id = _tenant_id_for_slug(db, tenant_slug)
+        return StorePageService(db, tenant_id).get_public_page(page_slug).model_dump()
+    except AppError as exc:
+        raise_http(exc)
+
+
 @router.get(
     "/{tenant_slug}/storefront-templates",
     response_model=list[CustomStorefrontTemplatePublicOut],
