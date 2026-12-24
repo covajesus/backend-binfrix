@@ -15,6 +15,11 @@ BlockType = Literal[
     "featured_products",
     "best_sellers",
     "categories",
+    "category_tiles",
+    "collections",
+    "product_carousel",
+    "blog",
+    "instagram",
     "search",
     "columns",
     "menu",
@@ -42,6 +47,9 @@ ALLOWED_PROP_KEYS = {
     "slides",
     "fields",
     "autoplay",
+    "show_text",
+    "product_source",
+    "items",
     "success_message",
     "source",
     "show_button_icon",
@@ -191,8 +199,22 @@ class PageBlock(BaseModel):
                 cleaned[key] = _clean_slides(raw)
             elif key == "fields":
                 cleaned[key] = _clean_fields(raw)
-            elif key in {"autoplay", "show_button_icon"}:
+            elif key in {"autoplay", "show_button_icon", "show_text"}:
                 cleaned[key] = bool(raw)
+            elif key == "product_source":
+                cleaned[key] = raw if raw in {"all", "featured", "best_sellers"} else "all"
+            elif key == "items":
+                cleaned[key] = [
+                    {
+                        "title": str(item.get("title") or "").strip()[:200],
+                        "date": str(item.get("date") or "").strip()[:60],
+                        "text": str(item.get("text") or "").strip()[:500],
+                        "image_url": _safe_url(str(item.get("image_url") or "")),
+                        "url": _safe_url(str(item.get("url") or "")) or "/",
+                    }
+                    for item in (raw if isinstance(raw, list) else [])[:12]
+                    if isinstance(item, dict)
+                ]
             elif key == "button_icon":
                 cleaned[key] = raw if raw in BUTTON_ICONS else "paper-plane"
             elif key == "button_icon_position":
