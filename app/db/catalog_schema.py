@@ -1,25 +1,27 @@
-"""Featured flag on catalog products."""
+"""Additive columns on catalog products for databases created before they existed."""
 
 from sqlalchemy import inspect, text
 
 from app.db.session import engine
 
+_CATALOG_COLUMNS = {
+    "is_featured": "BOOLEAN NOT NULL DEFAULT FALSE",
+    "compare_at_price": "INTEGER NOT NULL DEFAULT 0",
+}
+
 
 def ensure_catalog_featured_column() -> list[str]:
-    """Add catalog_products.is_featured when an existing database does not have it."""
+    """Add missing catalog_products columns (is_featured, compare_at_price)."""
     inspector = inspect(engine)
     if "catalog_products" not in inspector.get_table_names():
         return []
 
     cols = {column["name"] for column in inspector.get_columns("catalog_products")}
-    if "is_featured" in cols:
-        return []
-
+    added: list[str] = []
     with engine.begin() as conn:
-        conn.execute(
-            text(
-                "ALTER TABLE catalog_products "
-                "ADD COLUMN is_featured BOOLEAN NOT NULL DEFAULT FALSE"
-            )
-        )
-    return ["is_featured"]
+        for name, ddl in _CATALOG_COLUMNS.items():
+            if name in cols:
+                continue
+            conn.execute(text(f"ALTER TABLE catalog_products ADD COLUMN {name} {ddl}"))
+            added.append(name)
+    return added

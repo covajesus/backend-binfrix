@@ -26,6 +26,12 @@ class HeaderNavLink(BaseModel):
     group: Literal["left", "right"] = "left"
 
 
+class FooterNavLink(BaseModel):
+    label: str = Field(min_length=1, max_length=80)
+    href: str = Field(min_length=1, max_length=500)
+    column: Literal["shop", "info"] = "shop"
+
+
 class StoreSettingsUpdate(BaseModel):
     phone: str | None = None
     whatsapp_phone: str | None = None
@@ -58,6 +64,7 @@ class StoreSettingsUpdate(BaseModel):
     returns_enabled: bool | None = None
     returns_days: int | None = Field(default=None, ge=1, le=365)
     header_links: list[HeaderNavLink] | None = None
+    footer_links: list[FooterNavLink] | None = None
     social_links: list[SocialLink] | None = None
     theme_colors: dict[str, str] | None = None
     payment_gateway_enabled: bool | None = None
@@ -118,6 +125,7 @@ class StoreSettingsOut(BaseModel):
     returns_enabled: bool = False
     returns_days: int = 30
     header_links: list[HeaderNavLink]
+    footer_links: list[FooterNavLink] = []
     social_links: list[SocialLink]
     theme_colors: dict[str, str]
     payment_gateway_enabled: bool = False
@@ -165,6 +173,7 @@ class StoreSettingsPublicOut(BaseModel):
     returns_enabled: bool = False
     returns_days: int = 30
     header_links: list[HeaderNavLink]
+    footer_links: list[FooterNavLink] = []
     social_links: list[SocialLink]
     theme_colors: dict[str, str]
     payment_gateway_enabled: bool = False

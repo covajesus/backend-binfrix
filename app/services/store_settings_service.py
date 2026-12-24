@@ -117,6 +117,20 @@ def _serialize_header_links(links: list) -> list[dict]:
     return result
 
 
+def _serialize_footer_links(links: list) -> list[dict]:
+    result: list[dict] = []
+    for link in links:
+        label = str(_link_value(link, "label")).strip()
+        href = str(_link_value(link, "href")).strip()
+        if not label or not href:
+            continue
+        column = str(_link_value(link, "column", "shop")).strip().lower()
+        if column not in {"shop", "info"}:
+            column = "shop"
+        result.append({"label": label, "href": href, "column": column})
+    return result
+
+
 _RETURNS_PHRASE = "cambios y devoluciones"
 
 
@@ -200,6 +214,7 @@ def _to_out(row: StoreSettings) -> StoreSettingsOut:
         returns_enabled=bool(row.returns_enabled),
         returns_days=row.returns_days or 30,
         header_links=row.header_links or list(defaults.get("header_links", [])),
+        footer_links=getattr(row, "footer_links", None) or [],
         social_links=row.social_links or [],
         theme_colors=merge_theme_colors(template_id, row.theme_colors or {}),
         payment_gateway_enabled=bool(row.payment_gateway_enabled),
@@ -248,6 +263,7 @@ def _to_public_out(row: StoreSettings) -> StoreSettingsPublicOut:
         returns_enabled=admin.returns_enabled,
         returns_days=admin.returns_days,
         header_links=admin.header_links,
+        footer_links=admin.footer_links,
         social_links=admin.social_links,
         theme_colors=admin.theme_colors,
         payment_gateway_enabled=admin.payment_gateway_enabled,
@@ -315,6 +331,7 @@ class StoreSettingsService(BaseService):
             "returns_enabled": False,
             "returns_days": 30,
             "header_links": list(DEMO_STORE_SETTINGS.get("header_links", [])),
+            "footer_links": [],
             "social_links": list(DEMO_STORE_SETTINGS["social_links"]),
             "theme_colors": {},
         }
@@ -456,6 +473,8 @@ class StoreSettingsService(BaseService):
             data["returns_days"] = max(1, min(365, int(data["returns_days"])))
         if "header_links" in data and data["header_links"] is not None:
             data["header_links"] = _serialize_header_links(data["header_links"])
+        if "footer_links" in data and data["footer_links"] is not None:
+            data["footer_links"] = _serialize_footer_links(data["footer_links"])
         if "social_links" in data and data["social_links"] is not None:
             data["social_links"] = _serialize_social_links(data["social_links"])
         if "theme_colors" in data and data["theme_colors"] is not None:

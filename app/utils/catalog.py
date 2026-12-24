@@ -25,6 +25,7 @@ def normalize_catalog_payload(data: dict) -> dict:
     variants = data.get("variants") or []
     images = [img for img in (data.get("images") or []) if img]
     color_images = data.get("color_images") or {}
+    data = {**data, "compare_at_price": max(0, int(data.get("compare_at_price") or 0))}
 
     if is_simple_product(product_type):
         return {

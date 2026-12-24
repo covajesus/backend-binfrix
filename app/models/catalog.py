@@ -26,6 +26,7 @@ class CatalogProduct(Base):
     product_type: Mapped[str] = mapped_column(String(30), default="simple")
     status: Mapped[str] = mapped_column(String(20), default="active")
     price: Mapped[int] = mapped_column(Integer, default=0)
+    compare_at_price: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     stock: Mapped[int] = mapped_column(Integer, default=0)
     images: Mapped[list] = mapped_column(JSON, default=list)
     color_images: Mapped[dict] = mapped_column(JSON, default=dict)

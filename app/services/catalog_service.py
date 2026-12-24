@@ -43,6 +43,7 @@ class CatalogService(BaseService):
             "product_type": product.product_type,
             "status": product.status,
             "price": product.price,
+            "compare_at_price": int(product.compare_at_price or 0),
             "stock": product.stock,
             "images": product.images,
             "color_images": product.color_images,

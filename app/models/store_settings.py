@@ -49,6 +49,7 @@ class StoreSettings(Base):
     returns_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     returns_days: Mapped[int] = mapped_column(Integer, default=30)
     header_links: Mapped[list] = mapped_column(JSON, default=list)
+    footer_links: Mapped[list] = mapped_column(JSON, default=list)
     social_links: Mapped[list] = mapped_column(JSON, default=list)
     theme_colors: Mapped[dict] = mapped_column(JSON, default=dict)
     payment_gateway_enabled: Mapped[bool] = mapped_column(Boolean, default=False)

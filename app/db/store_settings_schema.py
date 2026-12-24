@@ -114,6 +114,13 @@ def ensure_store_settings_columns() -> list[str]:
                 "ALTER TABLE store_settings ADD COLUMN header_links JSON NULL",
             )
         )
+    if "footer_links" not in cols:
+        pending.append(
+            (
+                "footer_links",
+                "ALTER TABLE store_settings ADD COLUMN footer_links JSON NULL",
+            )
+        )
     if "store_logo_url" not in cols:
         pending.append(
             (
@@ -442,6 +449,13 @@ def ensure_store_settings_columns() -> list[str]:
                 text(
                     "UPDATE store_settings SET header_links = '[]' "
                     "WHERE header_links IS NULL"
+                )
+            )
+        if "footer_links" in added or "footer_links" in cols:
+            conn.execute(
+                text(
+                    "UPDATE store_settings SET footer_links = '[]' "
+                    "WHERE footer_links IS NULL"
                 )
             )
         if "theme_colors" in added or "theme_colors" in cols:

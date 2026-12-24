@@ -11,6 +11,7 @@ class CatalogProductCreate(BaseModel):
     product_type: str = "simple"
     status: str = "active"
     price: int = 0
+    compare_at_price: int = 0
     stock: int = 0
     images: list[str] = []
     color_images: dict[str, list[str]] = {}
@@ -27,6 +28,7 @@ class CatalogProductUpdate(BaseModel):
     product_type: str | None = None
     status: str | None = None
     price: int | None = None
+    compare_at_price: int | None = None
     stock: int | None = None
     images: list[str] | None = None
     color_images: dict[str, list[str]] | None = None
@@ -44,6 +46,7 @@ class CatalogProductOut(BaseModel):
     product_type: str
     status: str
     price: int
+    compare_at_price: int = 0
     stock: int
     images: list
     color_images: dict
