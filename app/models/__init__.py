@@ -10,6 +10,7 @@ from app.models.help_page import HelpPage
 from app.models.landing_page import LandingPage
 from app.models.store_settings import StoreSettings
 from app.models.currency import Country, Currency
+from app.models.product_review import ProductReview
 from app.models.store_custom_domain import StoreCustomDomain
 from app.models.custom_storefront_template import CustomStorefrontTemplate
 from app.models.store_page_layout import StorePageLayout
@@ -40,6 +41,7 @@ __all__ = [
     "StoreSettings",
     "Country",
     "Currency",
+    "ProductReview",
     "StoreCustomDomain",
     "CustomStorefrontTemplate",
     "StorePageLayout",

@@ -8,6 +8,12 @@ from app.db.session import get_db
 from app.models.customer import Customer
 from app.models.tenant import Tenant
 from app.schemas.catalog import CatalogProductOut
+from app.schemas.product_review import (
+    ProductReviewCreate,
+    ProductReviewOut,
+    ProductReviewsResponse,
+)
+from app.services.product_review_service import ProductReviewService
 from app.schemas.category import CategoryOut
 from app.schemas.help_page import HelpPageOut
 from app.schemas.order import OrderCreate, OrderOut
@@ -252,6 +258,37 @@ def store_catalog_item(
 ) -> CatalogProductOut:
     try:
         return _service(db).get_catalog_item(tenant_slug, item_id)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.get("/{tenant_slug}/catalog/{item_id}/reviews", response_model=ProductReviewsResponse)
+def store_product_reviews(
+    tenant_slug: str,
+    item_id: str,
+    db: Session = Depends(get_db),
+    customer: Customer | None = Depends(get_optional_store_customer),
+) -> ProductReviewsResponse:
+    try:
+        return ProductReviewService(db).list_reviews(tenant_slug, item_id, customer)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.post(
+    "/{tenant_slug}/catalog/{item_id}/reviews",
+    response_model=ProductReviewOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def store_create_product_review(
+    tenant_slug: str,
+    item_id: str,
+    payload: ProductReviewCreate,
+    db: Session = Depends(get_db),
+    customer: Customer = Depends(get_current_store_customer),
+) -> ProductReviewOut:
+    try:
+        return ProductReviewService(db).create_review(tenant_slug, item_id, customer, payload)
     except AppError as exc:
         raise_http(exc)
 
