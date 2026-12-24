@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 
 ALLOWED_SOCIAL_IDS = frozenset({"instagram", "facebook", "x", "youtube"})
-ALLOWED_STOREFRONT_TEMPLATES = frozenset({"lamora"})
+ALLOWED_STOREFRONT_TEMPLATES = frozenset({"lamora", "porto"})
 ALLOWED_LOCALES = frozenset({"es", "en"})
 ALLOWED_PAYMENT_GATEWAY_ENVIRONMENTS = frozenset({"sandbox", "production"})
 ALLOWED_PAYMENT_COUNTRIES = frozenset({"CL", "VE", "CO"})
