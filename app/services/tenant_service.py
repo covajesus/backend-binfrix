@@ -3,7 +3,9 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.exceptions import AppError, ForbiddenError, NotFoundError
 from app.core.security import get_password_hash
 from app.core.tenant_context import TenantContext
+from app.db.base import Base
 from app.models.license import TenantLicense
+from app.models.support_ticket import SupportTicket
 from app.models.tenant import Tenant, TenantMembership
 from app.models.user import User
 from app.repositories.base import BaseRepository
@@ -24,6 +26,18 @@ class TenantRepository(BaseRepository[Tenant]):
 
     def __init__(self, db: Session):
         super().__init__(db, tenant_id=None)
+
+    def delete_tenant_rows(self, tenant_id: str) -> None:
+        """Delete every tenant-scoped row in dependency order (children first)."""
+        import app.models  # noqa: F401  # ensure the full metadata is registered
+
+        tenant_tables = [
+            table
+            for table in reversed(Base.metadata.sorted_tables)
+            if "tenant_id" in table.c
+        ]
+        for table in tenant_tables:
+            self.db.execute(table.delete().where(table.c.tenant_id == tenant_id))
 
 
 class TenantService(BaseService):
@@ -160,6 +174,53 @@ class TenantService(BaseService):
         membership.user = user
 
         return self._membership_out(membership)
+
+    def delete_tenant(self, tenant_key: str) -> None:
+        """Hard-delete a tenant and all of its scoped data (platform admin only).
+
+        The caller (router) must enforce the platform-admin role; this service
+        only guards the last-tenant invariant.
+        """
+        tenant = self.get_tenant_by_id_or_slug(tenant_key)
+        remaining = self.db.query(Tenant).count()
+        if remaining <= 1:
+            raise AppError("No se puede eliminar la última tienda")
+
+        self.repo.delete_tenant_rows(tenant.id)
+        self.db.delete(tenant)
+        self.commit()
+
+    def delete_user(self, actor: User, user_id: str) -> None:
+        """Hard-delete a user with no remaining memberships or tickets."""
+        if actor.id == user_id:
+            raise AppError("No puedes eliminar tu propia cuenta")
+
+        target = self.db.query(User).filter(User.id == user_id).first()
+        if target is None:
+            raise NotFoundError("Usuario no encontrado")
+        if target.is_superadmin:
+            raise AppError("No se puede eliminar un usuario superadmin")
+
+        memberships = (
+            self.db.query(TenantMembership)
+            .filter(TenantMembership.user_id == user_id)
+            .count()
+        )
+        if memberships:
+            raise AppError(
+                "El usuario aún pertenece a una tienda; elimínala primero"
+            )
+
+        tickets = (
+            self.db.query(SupportTicket)
+            .filter(SupportTicket.created_by_user_id == user_id)
+            .count()
+        )
+        if tickets:
+            raise AppError("El usuario tiene tickets de soporte asociados")
+
+        self.db.delete(target)
+        self.commit()
 
     def get_tenant_by_id_or_slug(self, tenant_key: str) -> Tenant:
         tenant = (

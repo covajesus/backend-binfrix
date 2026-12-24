@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, get_tenant_context
+from app.core.deps import get_current_user, get_tenant_context, require_platform_admin
 from app.core.exceptions import AppError, raise_http
 from app.core.tenant_context import TenantContext
 from app.db.session import get_db
@@ -50,6 +50,30 @@ def add_tenant_user(
 ) -> TenantUserOut:
     try:
         return _service(db).add_tenant_user(ctx, payload)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_tenant_user(
+    user_id: str,
+    actor: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> None:
+    try:
+        _service(db).delete_user(actor, user_id)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.delete("/{tenant_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_tenant(
+    tenant_id: str,
+    _: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> None:
+    try:
+        _service(db).delete_tenant(tenant_id)
     except AppError as exc:
         raise_http(exc)
 
