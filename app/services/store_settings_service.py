@@ -167,11 +167,27 @@ def _active_template(template_id: str | None) -> str:
     return "lamora"
 
 
-def _to_out(row: StoreSettings) -> StoreSettingsOut:
+def _resolve_currency(db: Session | None, row: StoreSettings) -> tuple[str | None, str, str, str, int]:
+    """Resolve currency_id, code, symbol, locale, decimals from currencies table."""
+    if db is not None:
+        from app.services.currency_service import CurrencyRepository
+
+        repo = CurrencyRepository(db)
+        cur = repo.get_by_id(row.currency_id) if getattr(row, "currency_id", None) else None
+        if cur is None and getattr(row, "google_shopping_currency", None):
+            cur = repo.get_by_code(row.google_shopping_currency)
+        if cur is not None:
+            return cur.id, cur.code, cur.symbol, cur.locale, cur.decimals
+    fallback_code = (getattr(row, "google_shopping_currency", None) or "CLP").strip().upper() or "CLP"
+    return getattr(row, "currency_id", None), fallback_code, "$" if fallback_code == "CLP" else fallback_code, "es-CL", 0
+
+
+def _to_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsOut:
     defaults = DEMO_STORE_SETTINGS
     template_id = _active_template(row.storefront_template)
     whatsapp = getattr(row, "whatsapp_phone", None) or ""
     token_ok = _whatsapp_token_configured(row)
+    cur_id, cur_code, cur_symbol, cur_locale, cur_decimals = _resolve_currency(db, row)
     return StoreSettingsOut(
         phone=row.phone or "",
         phone_href=_phone_href(row.phone),
@@ -223,6 +239,11 @@ def _to_out(row: StoreSettings) -> StoreSettingsOut:
         payment_gateway_environment=row.payment_gateway_environment or "sandbox",
         payment_gateway_api_key_configured=bool((row.payment_gateway_api_key or "").strip()),
         payment_country=row.payment_country or "CL",
+        currency_id=cur_id,
+        currency_code=cur_code,
+        currency_symbol=cur_symbol,
+        currency_locale=cur_locale,
+        currency_decimals=cur_decimals,
         payment_methods=_payment_methods_for_row(row),
         billing_enabled=bool(row.billing_enabled),
         billing_country=row.billing_country or "CL",
@@ -240,8 +261,8 @@ def _to_out(row: StoreSettings) -> StoreSettingsOut:
     )
 
 
-def _to_public_out(row: StoreSettings) -> StoreSettingsPublicOut:
-    admin = _to_out(row)
+def _to_public_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsPublicOut:
+    admin = _to_out(row, db=db)
     return StoreSettingsPublicOut(
         phone=admin.phone,
         phone_href=admin.phone_href,
@@ -269,6 +290,11 @@ def _to_public_out(row: StoreSettings) -> StoreSettingsPublicOut:
         payment_gateway_enabled=admin.payment_gateway_enabled,
         payment_gateway_provider=admin.payment_gateway_provider,
         payment_country=admin.payment_country,
+        currency_id=admin.currency_id,
+        currency_code=admin.currency_code,
+        currency_symbol=admin.currency_symbol,
+        currency_locale=admin.currency_locale,
+        currency_decimals=admin.currency_decimals,
         payment_methods=admin.payment_methods,
     )
 
@@ -359,7 +385,7 @@ class StoreSettingsService(BaseService):
             self.db.add(row)
             self.commit()
             row = self._get_row(tenant_id)
-        return self._with_feed_url(tenant_id, _to_out(row))
+        return self._with_feed_url(tenant_id, _to_out(row, db=self.db))
 
     def get_or_create_public(self, tenant_id: str) -> StoreSettingsPublicOut:
         row = self._get_row(tenant_id)
@@ -369,7 +395,7 @@ class StoreSettingsService(BaseService):
             self.db.add(row)
             self.commit()
             row = self._get_row(tenant_id)
-        return _to_public_out(row)
+        return _to_public_out(row, db=self.db)
 
     def get_settings(self) -> StoreSettingsOut:
         if not self.tenant_id:
@@ -496,6 +522,15 @@ class StoreSettingsService(BaseService):
             data["payment_gateway_environment"] = env
         if "payment_gateway_enabled" in data and data["payment_gateway_enabled"] is not None:
             data["payment_gateway_enabled"] = bool(data["payment_gateway_enabled"])
+        if "currency_id" in data:
+            cid = (data["currency_id"] or "").strip() or None
+            data["currency_id"] = cid
+            if cid:
+                from app.services.currency_service import CurrencyRepository
+
+                cur = CurrencyRepository(self.db).get_by_id(cid)
+                if cur is not None:
+                    data["google_shopping_currency"] = cur.code
         if "payment_country" in data and data["payment_country"] is not None:
             country = data["payment_country"].strip().upper()
             if country not in ALLOWED_PAYMENT_COUNTRIES:
@@ -547,4 +582,4 @@ class StoreSettingsService(BaseService):
 
         self.commit()
         self.db.refresh(row)
-        return self._with_feed_url(self.tenant_id, _to_out(row))
+        return self._with_feed_url(self.tenant_id, _to_out(row, db=self.db))

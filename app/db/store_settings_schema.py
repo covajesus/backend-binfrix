@@ -121,6 +121,13 @@ def ensure_store_settings_columns() -> list[str]:
                 "ALTER TABLE store_settings ADD COLUMN footer_links JSON NULL",
             )
         )
+    if "currency_id" not in cols:
+        pending.append(
+            (
+                "currency_id",
+                "ALTER TABLE store_settings ADD COLUMN currency_id VARCHAR(36) NULL",
+            )
+        )
     if "store_logo_url" not in cols:
         pending.append(
             (

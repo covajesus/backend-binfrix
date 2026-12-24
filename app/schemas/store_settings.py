@@ -73,6 +73,7 @@ class StoreSettingsUpdate(BaseModel):
     payment_gateway_api_key: str | None = None
     payment_gateway_environment: str | None = None
     payment_country: str | None = None
+    currency_id: str | None = None
     payment_methods: dict | None = None
     billing_enabled: bool | None = None
     billing_country: str | None = None
@@ -134,6 +135,11 @@ class StoreSettingsOut(BaseModel):
     payment_gateway_environment: str = "sandbox"
     payment_gateway_api_key_configured: bool = False
     payment_country: str = "CL"
+    currency_id: str | None = None
+    currency_code: str = "CLP"
+    currency_symbol: str = "$"
+    currency_locale: str = "es-CL"
+    currency_decimals: int = 0
     payment_methods: dict = Field(default_factory=dict)
     billing_enabled: bool = False
     billing_country: str = "CL"
@@ -179,4 +185,9 @@ class StoreSettingsPublicOut(BaseModel):
     payment_gateway_enabled: bool = False
     payment_gateway_provider: str = ""
     payment_country: str = "CL"
+    currency_id: str | None = None
+    currency_code: str = "CLP"
+    currency_symbol: str = "$"
+    currency_locale: str = "es-CL"
+    currency_decimals: int = 0
     payment_methods: dict = Field(default_factory=dict)

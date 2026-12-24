@@ -28,6 +28,7 @@ def init_db() -> None:
     from app.db.customers_schema import ensure_customer_columns
     from app.db.orders_schema import ensure_order_billing_column
     from app.db.store_settings_schema import ensure_store_settings_columns
+    from app.db.currency_seed import ensure_countries_and_currencies
 
     Base.metadata.create_all(bind=engine)
     ensure_store_settings_columns()
@@ -36,6 +37,7 @@ def init_db() -> None:
     ensure_blog_post_columns()
     ensure_catalog_featured_column()
     ensure_image_columns_capacity()
+    ensure_countries_and_currencies()
 
 
 def get_db() -> Generator[Session, None, None]:

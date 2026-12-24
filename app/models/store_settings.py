@@ -58,6 +58,9 @@ class StoreSettings(Base):
     payment_gateway_api_key: Mapped[str] = mapped_column(String(255), default="")
     payment_gateway_environment: Mapped[str] = mapped_column(String(20), default="sandbox")
     payment_country: Mapped[str] = mapped_column(String(5), default="CL")
+    currency_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("currencies.id"), nullable=True, index=True
+    )
     payment_methods: Mapped[dict] = mapped_column(JSON, default=dict)
     billing_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     billing_country: Mapped[str] = mapped_column(String(5), default="CL")
