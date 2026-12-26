@@ -365,6 +365,38 @@ def ensure_store_settings_columns() -> list[str]:
                 "ADD COLUMN whatsapp_meta_access_token TEXT NULL",
             )
         )
+    if "whatsapp_cloud_enabled" not in cols:
+        pending.append(
+            (
+                "whatsapp_cloud_enabled",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN whatsapp_cloud_enabled TINYINT(1) NOT NULL DEFAULT 0",
+            )
+        )
+    if "whatsapp_app_id" not in cols:
+        pending.append(
+            (
+                "whatsapp_app_id",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN whatsapp_app_id VARCHAR(64) NOT NULL DEFAULT ''",
+            )
+        )
+    if "whatsapp_app_secret" not in cols:
+        pending.append(
+            (
+                "whatsapp_app_secret",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN whatsapp_app_secret TEXT NULL",
+            )
+        )
+    if "whatsapp_verify_token" not in cols:
+        pending.append(
+            (
+                "whatsapp_verify_token",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN whatsapp_verify_token VARCHAR(80) NOT NULL DEFAULT ''",
+            )
+        )
     if "google_shopping_enabled" not in cols:
         pending.append(
             (

@@ -1,0 +1,329 @@
+"""WhatsApp Cloud API inbox: webhook ingest, conversation list, and replies."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+import httpx
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.core.exceptions import AppError, ConflictError, NotFoundError
+from app.models.store_settings import StoreSettings
+from app.models.whatsapp import WhatsAppConversation, WhatsAppMessage
+from app.schemas.whatsapp import (
+    WhatsAppConversationOut,
+    WhatsAppMessageOut,
+    WhatsAppThreadOut,
+)
+from app.services.base import BaseService
+from app.utils.whatsapp import (
+    digits_only,
+    iter_inbound_messages,
+    verify_meta_signature,
+    webhook_phone_number_id,
+)
+
+GRAPH_API_VERSION = "v21.0"
+
+
+def whatsapp_cloud_ready(row: StoreSettings | None) -> bool:
+    """True when Cloud API can send and receive for this tenant."""
+    if row is None:
+        return False
+    return bool(
+        getattr(row, "whatsapp_cloud_enabled", False)
+        and (getattr(row, "whatsapp_phone_number_id", None) or "").strip()
+        and (getattr(row, "whatsapp_meta_access_token", None) or "").strip()
+        and (getattr(row, "whatsapp_verify_token", None) or "").strip()
+    )
+
+
+def whatsapp_webhook_url(tenant_id: str) -> str:
+    settings = get_settings()
+    base = settings.api_public_url.rstrip("/")
+    return f"{base}{settings.api_prefix}/whatsapp/webhook/{tenant_id}"
+
+
+class WhatsAppRepository:
+    """Tenant-scoped persistence for conversations and messages."""
+
+    def __init__(self, db: Session, tenant_id: str):
+        self.db = db
+        self.tenant_id = tenant_id
+
+    def settings_row(self) -> StoreSettings | None:
+        return (
+            self.db.query(StoreSettings)
+            .filter(StoreSettings.tenant_id == self.tenant_id)
+            .first()
+        )
+
+    def list_conversations(self) -> list[WhatsAppConversation]:
+        return (
+            self.db.query(WhatsAppConversation)
+            .filter(WhatsAppConversation.tenant_id == self.tenant_id)
+            .order_by(WhatsAppConversation.last_message_at.desc())
+            .all()
+        )
+
+    def get_conversation(self, conversation_id: str) -> WhatsAppConversation | None:
+        return (
+            self.db.query(WhatsAppConversation)
+            .filter(
+                WhatsAppConversation.tenant_id == self.tenant_id,
+                WhatsAppConversation.id == conversation_id,
+            )
+            .first()
+        )
+
+    def get_by_phone(self, phone: str) -> WhatsAppConversation | None:
+        return (
+            self.db.query(WhatsAppConversation)
+            .filter(
+                WhatsAppConversation.tenant_id == self.tenant_id,
+                WhatsAppConversation.phone == phone,
+            )
+            .first()
+        )
+
+    def message_exists(self, wa_message_id: str) -> bool:
+        if not wa_message_id:
+            return False
+        return (
+            self.db.query(WhatsAppMessage.id)
+            .filter(
+                WhatsAppMessage.tenant_id == self.tenant_id,
+                WhatsAppMessage.wa_message_id == wa_message_id,
+            )
+            .first()
+            is not None
+        )
+
+    def message_count(self, conversation_id: str) -> int:
+        return (
+            self.db.query(WhatsAppMessage)
+            .filter(
+                WhatsAppMessage.tenant_id == self.tenant_id,
+                WhatsAppMessage.conversation_id == conversation_id,
+            )
+            .count()
+        )
+
+
+class WhatsAppService(BaseService):
+    """Inbox use cases for one tenant."""
+
+    def __init__(self, db: Session, tenant_id: str):
+        super().__init__(db)
+        self.tenant_id = tenant_id
+        self.repo = WhatsAppRepository(db, tenant_id)
+
+    def _require_ready(self) -> StoreSettings:
+        row = self.repo.settings_row()
+        if not whatsapp_cloud_ready(row):
+            raise ConflictError("WhatsApp Cloud API no está activo o faltan credenciales")
+        return row  # type: ignore[return-value]
+
+    def _conversation_out(self, row: WhatsAppConversation) -> WhatsAppConversationOut:
+        return WhatsAppConversationOut(
+            id=row.id,
+            phone=row.phone,
+            contact_name=row.contact_name or "",
+            last_message=row.last_message or "",
+            last_message_at=row.last_message_at,
+            message_count=self.repo.message_count(row.id),
+        )
+
+    def list_conversations(self) -> list[WhatsAppConversationOut]:
+        self._require_ready()
+        return [self._conversation_out(row) for row in self.repo.list_conversations()]
+
+    def get_thread(self, conversation_id: str) -> WhatsAppThreadOut:
+        self._require_ready()
+        row = self.repo.get_conversation(conversation_id)
+        if row is None:
+            raise NotFoundError("Conversación no encontrada")
+        messages = [
+            WhatsAppMessageOut.model_validate(item)
+            for item in row.messages
+            if item.tenant_id == self.tenant_id
+        ]
+        return WhatsAppThreadOut(conversation=self._conversation_out(row), messages=messages)
+
+    def delete_conversation(self, conversation_id: str) -> None:
+        self._require_ready()
+        row = self.repo.get_conversation(conversation_id)
+        if row is None:
+            raise NotFoundError("Conversación no encontrada")
+        self.db.delete(row)
+        self.commit()
+
+    def reply(self, conversation_id: str, body: str) -> WhatsAppThreadOut:
+        settings_row = self._require_ready()
+        conversation = self.repo.get_conversation(conversation_id)
+        if conversation is None:
+            raise NotFoundError("Conversación no encontrada")
+        text = (body or "").strip()
+        if not text:
+            raise AppError("El mensaje no puede estar vacío")
+        wa_id = self._send_text(settings_row, conversation.phone, text)
+        now = datetime.now(timezone.utc)
+        message = WhatsAppMessage(
+            tenant_id=self.tenant_id,
+            conversation_id=conversation.id,
+            wa_message_id=wa_id,
+            direction="outbound",
+            sender="staff",
+            body=text,
+            message_type="text",
+            created_at=now,
+        )
+        conversation.last_message = text
+        conversation.last_message_at = now
+        self.db.add(message)
+        self.commit()
+        self.db.refresh(conversation)
+        return self.get_thread(conversation.id)
+
+    def ingest_webhook(self, payload: dict[str, Any]) -> int:
+        """Store inbound customer messages. Returns how many new rows were saved."""
+        row = self.repo.settings_row()
+        if row is None or not getattr(row, "whatsapp_cloud_enabled", False):
+            return 0
+        saved = 0
+        now = datetime.now(timezone.utc)
+        for item in iter_inbound_messages(payload):
+            if self.repo.message_exists(item["message_id"]):
+                continue
+            conversation = self.repo.get_by_phone(item["phone"])
+            if conversation is None:
+                conversation = WhatsAppConversation(
+                    tenant_id=self.tenant_id,
+                    phone=item["phone"],
+                    contact_name=item.get("contact_name") or "",
+                )
+                self.db.add(conversation)
+                self.db.flush()
+            elif item.get("contact_name") and not conversation.contact_name:
+                conversation.contact_name = item["contact_name"]
+            conversation.last_message = item["text"]
+            conversation.last_message_at = now
+            self.db.add(
+                WhatsAppMessage(
+                    tenant_id=self.tenant_id,
+                    conversation_id=conversation.id,
+                    wa_message_id=item["message_id"],
+                    direction="inbound",
+                    sender="customer",
+                    body=item["text"],
+                    message_type=item.get("message_type") or "text",
+                    created_at=now,
+                )
+            )
+            saved += 1
+        if saved:
+            self.commit()
+        return saved
+
+    def _send_text(self, row: StoreSettings, phone: str, body: str) -> str:
+        digits = digits_only(phone)
+        if not digits:
+            raise AppError("Teléfono inválido")
+        phone_id = (row.whatsapp_phone_number_id or "").strip()
+        token = (row.whatsapp_meta_access_token or "").strip()
+        url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_id}/messages"
+        payload = {
+            "messaging_product": "whatsapp",
+            "to": digits,
+            "type": "text",
+            "text": {"preview_url": False, "body": body[:4000]},
+        }
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                response = client.post(
+                    url,
+                    json=payload,
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        "Content-Type": "application/json",
+                    },
+                )
+        except httpx.HTTPError as exc:
+            raise AppError("No se pudo conectar con WhatsApp Cloud API", 502) from exc
+        if response.status_code >= 400:
+            raise AppError(
+                f"WhatsApp rechazó el envío ({response.status_code})",
+                502,
+            )
+        data = response.json() if response.content else {}
+        messages = data.get("messages") or []
+        if messages and isinstance(messages[0], dict):
+            wa_id = str(messages[0].get("id") or "").strip()
+            if wa_id:
+                return wa_id
+        return f"local-{uuid.uuid4()}"
+
+
+class WhatsAppWebhookService(BaseService):
+    """Public webhook verification and tenant routing."""
+
+    def settings_by_tenant(self, tenant_id: str) -> StoreSettings | None:
+        return (
+            self.db.query(StoreSettings)
+            .filter(StoreSettings.tenant_id == tenant_id)
+            .first()
+        )
+
+    def settings_by_verify_token(self, token: str) -> StoreSettings | None:
+        expected = (token or "").strip()
+        if not expected:
+            return None
+        return (
+            self.db.query(StoreSettings)
+            .filter(StoreSettings.whatsapp_verify_token == expected)
+            .first()
+        )
+
+    def settings_by_phone_number_id(self, phone_number_id: str) -> StoreSettings | None:
+        phone_id = (phone_number_id or "").strip()
+        if not phone_id:
+            return None
+        return (
+            self.db.query(StoreSettings)
+            .filter(StoreSettings.whatsapp_phone_number_id == phone_id)
+            .first()
+        )
+
+    def verify(self, tenant_id: str | None, mode: str, token: str, challenge: str) -> str:
+        if mode != "subscribe" or not token or challenge is None:
+            raise AppError("Webhook verification failed", 403)
+        row = (
+            self.settings_by_tenant(tenant_id)
+            if tenant_id
+            else self.settings_by_verify_token(token)
+        )
+        expected = (getattr(row, "whatsapp_verify_token", None) or "").strip() if row else ""
+        if not row or not expected or token != expected:
+            raise AppError("Webhook verification failed", 403)
+        return str(challenge)
+
+    def ingest(
+        self,
+        payload: dict[str, Any],
+        *,
+        tenant_id: str | None,
+        raw_body: bytes,
+        signature: str,
+    ) -> None:
+        row = self.settings_by_tenant(tenant_id) if tenant_id else None
+        if row is None:
+            row = self.settings_by_phone_number_id(webhook_phone_number_id(payload))
+        if row is None:
+            return
+        secret = (getattr(row, "whatsapp_app_secret", None) or "").strip()
+        if not verify_meta_signature(secret, raw_body, signature):
+            raise AppError("Invalid webhook signature", 403)
+        WhatsAppService(self.db, row.tenant_id).ingest_webhook(payload)

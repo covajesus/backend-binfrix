@@ -27,6 +27,7 @@ from app.services.base import BaseService
 from app.services.custom_storefront_template_service import CustomStorefrontTemplateService
 from app.payments.catalog import admin_payment_methods, merge_payment_methods
 from app.utils.store_theme import merge_theme_colors, serialize_theme_colors_update
+from app.services.whatsapp_service import whatsapp_cloud_ready, whatsapp_webhook_url
 
 
 class StoreSettingsRepository(BaseRepository[StoreSettings]):
@@ -199,6 +200,14 @@ def _to_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsOut:
         whatsapp_catalog_id=(getattr(row, "whatsapp_catalog_id", None) or "").strip(),
         whatsapp_meta_access_token_configured=token_ok,
         whatsapp_catalog_ready=_whatsapp_catalog_ready(row),
+        whatsapp_cloud_enabled=bool(getattr(row, "whatsapp_cloud_enabled", False)),
+        whatsapp_app_id=(getattr(row, "whatsapp_app_id", None) or "").strip(),
+        whatsapp_app_secret_configured=bool(
+            (getattr(row, "whatsapp_app_secret", None) or "").strip()
+        ),
+        whatsapp_verify_token=(getattr(row, "whatsapp_verify_token", None) or "").strip(),
+        whatsapp_webhook_url=whatsapp_webhook_url(row.tenant_id) if row.tenant_id else "",
+        whatsapp_inbox_ready=whatsapp_cloud_ready(row),
         google_shopping_enabled=bool(getattr(row, "google_shopping_enabled", False)),
         google_shopping_country=(getattr(row, "google_shopping_country", None) or "CL").strip().upper()
         or "CL",
@@ -319,6 +328,12 @@ class StoreSettingsService(BaseService):
             "whatsapp_meta_access_token": DEMO_STORE_SETTINGS.get(
                 "whatsapp_meta_access_token", ""
             ),
+            "whatsapp_cloud_enabled": bool(
+                DEMO_STORE_SETTINGS.get("whatsapp_cloud_enabled", False)
+            ),
+            "whatsapp_app_id": DEMO_STORE_SETTINGS.get("whatsapp_app_id", ""),
+            "whatsapp_app_secret": DEMO_STORE_SETTINGS.get("whatsapp_app_secret", ""),
+            "whatsapp_verify_token": DEMO_STORE_SETTINGS.get("whatsapp_verify_token", ""),
             "google_shopping_enabled": bool(
                 DEMO_STORE_SETTINGS.get("google_shopping_enabled", False)
             ),
@@ -441,6 +456,16 @@ class StoreSettingsService(BaseService):
             token = (data.pop("whatsapp_meta_access_token") or "").strip()
             if token:
                 row.whatsapp_meta_access_token = token
+        if "whatsapp_cloud_enabled" in data and data["whatsapp_cloud_enabled"] is not None:
+            data["whatsapp_cloud_enabled"] = bool(data["whatsapp_cloud_enabled"])
+        if "whatsapp_app_id" in data and data["whatsapp_app_id"] is not None:
+            data["whatsapp_app_id"] = str(data["whatsapp_app_id"]).strip()
+        if "whatsapp_app_secret" in data:
+            secret = (data.pop("whatsapp_app_secret") or "").strip()
+            if secret:
+                row.whatsapp_app_secret = secret
+        if "whatsapp_verify_token" in data and data["whatsapp_verify_token"] is not None:
+            data["whatsapp_verify_token"] = str(data["whatsapp_verify_token"]).strip()
         if "google_shopping_enabled" in data and data["google_shopping_enabled"] is not None:
             data["google_shopping_enabled"] = bool(data["google_shopping_enabled"])
         if "google_shopping_country" in data and data["google_shopping_country"] is not None:
@@ -579,6 +604,13 @@ class StoreSettingsService(BaseService):
 
         for field, value in data.items():
             setattr(row, field, value)
+
+        if bool(getattr(row, "whatsapp_cloud_enabled", False)) and not (
+            getattr(row, "whatsapp_verify_token", None) or ""
+        ).strip():
+            import secrets
+
+            row.whatsapp_verify_token = secrets.token_urlsafe(24)
 
         self.commit()
         self.db.refresh(row)

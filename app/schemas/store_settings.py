@@ -40,6 +40,10 @@ class StoreSettingsUpdate(BaseModel):
     whatsapp_phone_number_id: str | None = None
     whatsapp_catalog_id: str | None = None
     whatsapp_meta_access_token: str | None = None
+    whatsapp_cloud_enabled: bool | None = None
+    whatsapp_app_id: str | None = None
+    whatsapp_app_secret: str | None = None
+    whatsapp_verify_token: str | None = None
     google_shopping_enabled: bool | None = None
     google_shopping_country: str | None = None
     google_shopping_language: str | None = None
@@ -100,6 +104,12 @@ class StoreSettingsOut(BaseModel):
     whatsapp_catalog_id: str = ""
     whatsapp_meta_access_token_configured: bool = False
     whatsapp_catalog_ready: bool = False
+    whatsapp_cloud_enabled: bool = False
+    whatsapp_app_id: str = ""
+    whatsapp_app_secret_configured: bool = False
+    whatsapp_verify_token: str = ""
+    whatsapp_webhook_url: str = ""
+    whatsapp_inbox_ready: bool = False
     google_shopping_enabled: bool = False
     google_shopping_country: str = "CL"
     google_shopping_language: str = "es"
