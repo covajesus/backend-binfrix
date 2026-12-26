@@ -44,6 +44,8 @@ def whatsapp_cloud_ready(row: StoreSettings | None) -> bool:
 def whatsapp_webhook_url(tenant_id: str, public_base: str | None = None) -> str:
     settings = get_settings()
     base = (public_base or settings.api_public_url).rstrip("/")
+    if base.startswith("http://") and "localhost" not in base and "127.0.0.1" not in base:
+        base = "https://" + base[len("http://") :]
     return f"{base}{settings.api_prefix}/whatsapp/webhook/{tenant_id}"
 
 
