@@ -41,10 +41,19 @@ def whatsapp_cloud_ready(row: StoreSettings | None) -> bool:
     )
 
 
-def whatsapp_webhook_url(tenant_id: str) -> str:
+def whatsapp_webhook_url(tenant_id: str, public_base: str | None = None) -> str:
     settings = get_settings()
-    base = settings.api_public_url.rstrip("/")
+    base = (public_base or settings.api_public_url).rstrip("/")
     return f"{base}{settings.api_prefix}/whatsapp/webhook/{tenant_id}"
+
+
+def request_public_api_base(headers: dict[str, str], fallback_scheme: str = "https") -> str | None:
+    """Return a public API origin from proxy headers when API_PUBLIC_URL is local."""
+    forwarded_host = (headers.get("x-forwarded-host") or headers.get("host") or "").split(",")[0].strip()
+    if not forwarded_host or any(host in forwarded_host for host in ("localhost", "127.0.0.1")):
+        return None
+    proto = (headers.get("x-forwarded-proto") or fallback_scheme or "https").split(",")[0].strip()
+    return f"{proto}://{forwarded_host}"
 
 
 class WhatsAppRepository:
