@@ -1,0 +1,216 @@
+"""Tenant-scoped product catalog tools exposed to the WhatsApp bot and MCP clients."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy import or_
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models.catalog import CatalogProduct
+from app.models.store_settings import StoreSettings
+from app.services.base import BaseService
+
+SEARCH_LIMIT = 8
+DESCRIPTION_LIMIT = 400
+
+TOOL_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "name": "search_products",
+        "description": (
+            "Search active products in this store only. "
+            "Use a short query such as a product name, size, or category."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Product name, SKU, size, or category.",
+                }
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "get_product",
+        "description": "Read one active product from this store by id or SKU.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "product_id": {"type": "string", "description": "Product id."},
+                "sku": {"type": "string", "description": "Product SKU."},
+            },
+        },
+    },
+    {
+        "name": "list_categories",
+        "description": "List categories that currently have active products in this store.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+]
+
+
+def product_mcp_url(public_base: str | None = None) -> str:
+    """Public MCP endpoint. The tenant is selected by the MCP token, not by the URL."""
+    settings = get_settings()
+    base = (public_base or settings.api_public_url).rstrip("/")
+    if base.startswith("http://") and "localhost" not in base and "127.0.0.1" not in base:
+        base = "https://" + base[len("http://") :]
+    return f"{base}{settings.api_prefix}/mcp"
+
+
+def whatsapp_bot_ready(row: StoreSettings | None) -> bool:
+    """True when this tenant can auto-reply on WhatsApp with its own DeepSeek key."""
+    if row is None:
+        return False
+    from app.services.whatsapp_service import whatsapp_cloud_ready
+
+    return bool(
+        getattr(row, "whatsapp_bot_enabled", False)
+        and (getattr(row, "deepseek_api_key", None) or "").strip()
+        and whatsapp_cloud_ready(row)
+    )
+
+
+class ProductCatalogMcpService(BaseService):
+    """Reads active catalog products for one tenant. Never crosses tenant boundaries."""
+
+    def __init__(self, db: Session, tenant_id: str):
+        super().__init__(db)
+        self.tenant_id = tenant_id
+
+    def tool_definitions(self) -> list[dict[str, Any]]:
+        return TOOL_DEFINITIONS
+
+    def deepseek_tools(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool["name"],
+                    "description": tool["description"],
+                    "parameters": tool["inputSchema"],
+                },
+            }
+            for tool in TOOL_DEFINITIONS
+        ]
+
+    def call_tool(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
+        args = arguments if isinstance(arguments, dict) else {}
+        if name == "search_products":
+            return self.search_products(str(args.get("query") or ""))
+        if name == "get_product":
+            return self.get_product(
+                product_id=str(args.get("product_id") or ""),
+                sku=str(args.get("sku") or ""),
+            )
+        if name == "list_categories":
+            return self.list_categories()
+        return {"error": f"Unknown tool: {name}"}
+
+    def search_products(self, query: str) -> dict[str, Any]:
+        text = (query or "").strip()
+        rows = self._active_query()
+        if text:
+            like = f"%{text}%"
+            rows = rows.filter(
+                or_(
+                    CatalogProduct.title.ilike(like),
+                    CatalogProduct.sku.ilike(like),
+                    CatalogProduct.category.ilike(like),
+                    CatalogProduct.description.ilike(like),
+                )
+            )
+        products = rows.order_by(CatalogProduct.title.asc()).limit(SEARCH_LIMIT).all()
+        return {
+            "tenant_scoped": True,
+            "query": text,
+            "count": len(products),
+            "products": [self._summary(item) for item in products],
+        }
+
+    def get_product(self, product_id: str = "", sku: str = "") -> dict[str, Any]:
+        product_id = (product_id or "").strip()
+        sku = (sku or "").strip()
+        if not product_id and not sku:
+            return {"error": "product_id or sku is required"}
+        query = self._active_query()
+        if product_id:
+            query = query.filter(CatalogProduct.id == product_id)
+        else:
+            query = query.filter(CatalogProduct.sku == sku)
+        product = query.first()
+        if product is None:
+            return {"error": "Product not found in this store"}
+        return {"product": self._detail(product)}
+
+    def list_categories(self) -> dict[str, Any]:
+        rows = (
+            self._active_query()
+            .with_entities(CatalogProduct.category)
+            .distinct()
+            .all()
+        )
+        categories = sorted(
+            {str(row[0]).strip() for row in rows if str(row[0] or "").strip()}
+        )
+        return {"categories": categories}
+
+    def _active_query(self):
+        return self.db.query(CatalogProduct).filter(
+            CatalogProduct.tenant_id == self.tenant_id,
+            CatalogProduct.status == "active",
+        )
+
+    def _settings(self) -> StoreSettings | None:
+        return (
+            self.db.query(StoreSettings)
+            .filter(StoreSettings.tenant_id == self.tenant_id)
+            .first()
+        )
+
+    def _currency_symbol(self) -> str:
+        row = self._settings()
+        if row is None:
+            return ""
+        from app.services.store_settings_service import _resolve_currency
+
+        _cid, _code, symbol, _locale, _decimals = _resolve_currency(self.db, row)
+        return symbol or ""
+
+    def _store_url(self) -> str:
+        row = self._settings()
+        return (getattr(row, "store_url", None) or "").strip().rstrip("/") if row else ""
+
+    def _summary(self, product: CatalogProduct) -> dict[str, Any]:
+        symbol = self._currency_symbol()
+        store_url = self._store_url()
+        return {
+            "id": product.id,
+            "sku": product.sku,
+            "title": product.title,
+            "category": product.category or "",
+            "price": int(product.price or 0),
+            "price_label": f"{symbol}{int(product.price or 0)}",
+            "compare_at_price": int(product.compare_at_price or 0) or None,
+            "stock": int(product.stock or 0),
+            "url": f"{store_url}/product/{product.id}" if store_url else "",
+        }
+
+    def _detail(self, product: CatalogProduct) -> dict[str, Any]:
+        detail = self._summary(product)
+        detail["description"] = (product.description or "")[:DESCRIPTION_LIMIT]
+        variants = product.variants if isinstance(product.variants, list) else []
+        detail["variants"] = [
+            {
+                "title": str(item.get("title") or item.get("name") or ""),
+                "sku": str(item.get("sku") or ""),
+                "price": item.get("price"),
+                "stock": item.get("stock"),
+            }
+            for item in variants[:12]
+            if isinstance(item, dict)
+        ]
+        return detail

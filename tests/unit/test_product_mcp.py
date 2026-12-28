@@ -1,0 +1,111 @@
+"""Tenant isolation for the product catalog MCP and DeepSeek bot gate."""
+
+import pytest
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import sessionmaker
+
+import app.models  # noqa: F401
+from app.db.base import Base
+from app.models.catalog import CatalogProduct
+from app.models.store_settings import StoreSettings
+from app.models.tenant import Tenant
+from app.services.product_catalog_mcp_service import ProductCatalogMcpService, whatsapp_bot_ready
+from app.services.product_mcp_protocol import handle_mcp_request
+
+
+@pytest.fixture()
+def db():
+    engine = create_engine("sqlite://")
+
+    @event.listens_for(engine, "connect")
+    def _fk_on(dbapi_connection, _record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine)()
+    yield session
+    session.close()
+    Base.metadata.drop_all(engine)
+
+
+def _seed_store(db, tenant_id: str, slug: str, title: str, sku: str) -> None:
+    db.add(Tenant(id=tenant_id, name=slug, slug=slug))
+    db.flush()
+    db.add(
+        StoreSettings(
+            tenant_id=tenant_id,
+            store_url=f"https://{slug}.example",
+            deepseek_api_key=f"key-{slug}",
+            product_mcp_token=f"mcp-{slug}",
+        )
+    )
+    db.add(
+        CatalogProduct(
+            tenant_id=tenant_id,
+            sku=sku,
+            title=title,
+            description=title,
+            category="Ropa",
+            status="active",
+            price=1395,
+            stock=4,
+        )
+    )
+    db.commit()
+
+
+def test_search_returns_only_the_current_tenant_products(db):
+    _seed_store(db, "tenant-a", "comfy", "Edredon Comfy", "COM-1")
+    _seed_store(db, "tenant-b", "otra", "Edredon Otra", "OTR-1")
+
+    result = ProductCatalogMcpService(db, "tenant-a").search_products("Edredon")
+
+    titles = [item["title"] for item in result["products"]]
+    assert titles == ["Edredon Comfy"]
+    assert result["products"][0]["url"] == "https://comfy.example/product/" + result["products"][0]["id"]
+
+
+def test_get_product_rejects_another_tenant_sku(db):
+    _seed_store(db, "tenant-a", "comfy", "Edredon Comfy", "COM-1")
+    _seed_store(db, "tenant-b", "otra", "Edredon Otra", "OTR-1")
+
+    result = ProductCatalogMcpService(db, "tenant-a").get_product(sku="OTR-1")
+
+    assert result["error"] == "Product not found in this store"
+
+
+def test_mcp_tools_call_stays_inside_the_token_tenant(db):
+    _seed_store(db, "tenant-a", "comfy", "Edredon Comfy", "COM-1")
+    _seed_store(db, "tenant-b", "otra", "Edredon Otra", "OTR-1")
+    service = ProductCatalogMcpService(db, "tenant-a")
+
+    response = handle_mcp_request(
+        service,
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "search_products", "arguments": {"query": "Edredon"}},
+        },
+    )
+
+    text = response["result"]["content"][0]["text"]
+    assert "Edredon Comfy" in text
+    assert "Edredon Otra" not in text
+
+
+def test_bot_requires_this_tenant_deepseek_key():
+    row = StoreSettings(
+        tenant_id="tenant-a",
+        whatsapp_cloud_enabled=True,
+        whatsapp_phone_number_id="104",
+        whatsapp_meta_access_token="meta",
+        whatsapp_verify_token="verify",
+        whatsapp_bot_enabled=True,
+        deepseek_api_key="",
+    )
+    assert whatsapp_bot_ready(row) is False
+    row.deepseek_api_key = "tenant-key"
+    assert whatsapp_bot_ready(row) is True

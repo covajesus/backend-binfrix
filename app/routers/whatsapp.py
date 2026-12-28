@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,7 @@ from app.schemas.whatsapp import (
     WhatsAppReplyIn,
     WhatsAppThreadOut,
 )
+from app.services.whatsapp_bot_service import run_whatsapp_bot_replies
 from app.services.whatsapp_service import WhatsAppService, WhatsAppWebhookService
 
 router = APIRouter(prefix="/whatsapp", tags=["whatsapp"])
@@ -108,7 +109,12 @@ def verify_tenant_webhook(
     return _verify_response(db, tenant_id, request)
 
 
-async def _ingest(request: Request, db: Session, tenant_id: str | None) -> dict[str, bool]:
+async def _ingest(
+    request: Request,
+    db: Session,
+    tenant_id: str | None,
+    background_tasks: BackgroundTasks,
+) -> dict[str, bool]:
     raw = await request.body()
     try:
         payload: dict[str, Any] = json.loads(raw.decode("utf-8") or "{}")
@@ -117,7 +123,7 @@ async def _ingest(request: Request, db: Session, tenant_id: str | None) -> dict[
     if not isinstance(payload, dict):
         payload = {}
     try:
-        WhatsAppWebhookService(db).ingest(
+        resolved_tenant, conversation_ids = WhatsAppWebhookService(db).ingest(
             payload,
             tenant_id=tenant_id,
             raw_body=raw,
@@ -125,21 +131,25 @@ async def _ingest(request: Request, db: Session, tenant_id: str | None) -> dict[
         )
     except AppError as exc:
         raise_http(exc)
+    if resolved_tenant and conversation_ids:
+        background_tasks.add_task(run_whatsapp_bot_replies, resolved_tenant, conversation_ids)
     return {"ok": True}
 
 
 @router.post("/webhook")
 async def receive_shared_webhook(
     request: Request,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> dict[str, bool]:
-    return await _ingest(request, db, None)
+    return await _ingest(request, db, None, background_tasks)
 
 
 @router.post("/webhook/{tenant_id}")
 async def receive_tenant_webhook(
     tenant_id: str,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> dict[str, bool]:
-    return await _ingest(request, db, tenant_id)
+    return await _ingest(request, db, tenant_id, background_tasks)

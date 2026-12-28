@@ -27,6 +27,7 @@ from app.services.base import BaseService
 from app.services.custom_storefront_template_service import CustomStorefrontTemplateService
 from app.payments.catalog import admin_payment_methods, merge_payment_methods
 from app.utils.store_theme import merge_theme_colors, serialize_theme_colors_update
+from app.services.product_catalog_mcp_service import product_mcp_url, whatsapp_bot_ready
 from app.services.whatsapp_service import whatsapp_cloud_ready, whatsapp_webhook_url
 
 
@@ -208,6 +209,11 @@ def _to_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsOut:
         whatsapp_verify_token=(getattr(row, "whatsapp_verify_token", None) or "").strip(),
         whatsapp_webhook_url=whatsapp_webhook_url(row.tenant_id) if row.tenant_id else "",
         whatsapp_inbox_ready=whatsapp_cloud_ready(row),
+        whatsapp_bot_enabled=bool(getattr(row, "whatsapp_bot_enabled", False)),
+        deepseek_api_key_configured=bool((getattr(row, "deepseek_api_key", None) or "").strip()),
+        whatsapp_bot_ready=whatsapp_bot_ready(row),
+        product_mcp_url=product_mcp_url(),
+        product_mcp_token=(getattr(row, "product_mcp_token", None) or "").strip(),
         google_shopping_enabled=bool(getattr(row, "google_shopping_enabled", False)),
         google_shopping_country=(getattr(row, "google_shopping_country", None) or "CL").strip().upper()
         or "CL",
@@ -334,6 +340,9 @@ class StoreSettingsService(BaseService):
             "whatsapp_app_id": DEMO_STORE_SETTINGS.get("whatsapp_app_id", ""),
             "whatsapp_app_secret": DEMO_STORE_SETTINGS.get("whatsapp_app_secret", ""),
             "whatsapp_verify_token": DEMO_STORE_SETTINGS.get("whatsapp_verify_token", ""),
+            "whatsapp_bot_enabled": bool(DEMO_STORE_SETTINGS.get("whatsapp_bot_enabled", False)),
+            "deepseek_api_key": DEMO_STORE_SETTINGS.get("deepseek_api_key", ""),
+            "product_mcp_token": DEMO_STORE_SETTINGS.get("product_mcp_token", ""),
             "google_shopping_enabled": bool(
                 DEMO_STORE_SETTINGS.get("google_shopping_enabled", False)
             ),
@@ -400,6 +409,7 @@ class StoreSettingsService(BaseService):
             self.db.add(row)
             self.commit()
             row = self._get_row(tenant_id)
+        self._ensure_product_mcp_token(row)
         return self._with_feed_url(tenant_id, _to_out(row, db=self.db))
 
     def get_or_create_public(self, tenant_id: str) -> StoreSettingsPublicOut:
@@ -466,6 +476,12 @@ class StoreSettingsService(BaseService):
                 row.whatsapp_app_secret = secret
         if "whatsapp_verify_token" in data and data["whatsapp_verify_token"] is not None:
             data["whatsapp_verify_token"] = str(data["whatsapp_verify_token"]).strip()
+        if "whatsapp_bot_enabled" in data and data["whatsapp_bot_enabled"] is not None:
+            data["whatsapp_bot_enabled"] = bool(data["whatsapp_bot_enabled"])
+        if "deepseek_api_key" in data:
+            deepseek_key = (data.pop("deepseek_api_key") or "").strip()
+            if deepseek_key:
+                row.deepseek_api_key = deepseek_key
         if "google_shopping_enabled" in data and data["google_shopping_enabled"] is not None:
             data["google_shopping_enabled"] = bool(data["google_shopping_enabled"])
         if "google_shopping_country" in data and data["google_shopping_country"] is not None:
@@ -612,6 +628,20 @@ class StoreSettingsService(BaseService):
 
             row.whatsapp_verify_token = secrets.token_urlsafe(24)
 
+        self._ensure_product_mcp_token(row, commit=False)
         self.commit()
         self.db.refresh(row)
         return self._with_feed_url(self.tenant_id, _to_out(row, db=self.db))
+
+    def _ensure_product_mcp_token(self, row: StoreSettings | None, commit: bool = True) -> None:
+        """Give this tenant its own MCP token. Tokens are never shared across stores."""
+        if row is None:
+            return
+        if (getattr(row, "product_mcp_token", None) or "").strip():
+            return
+        import secrets
+
+        row.product_mcp_token = secrets.token_urlsafe(24)
+        if commit:
+            self.commit()
+            self.db.refresh(row)

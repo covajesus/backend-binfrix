@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     storefront_server_ipv4: str = "160.153.181.32"
     storefront_origin_url: str = "https://binfrix-ecommerce-e9d35.web.app"
     google_client_id: str = ""
+    # DeepSeek is billed with each tenant's own key. These are shared endpoint defaults only.
+    deepseek_api_base: str = "https://api.deepseek.com"
+    deepseek_model: str = "deepseek-flash"
     # While True, monthly licenses auto-extend one calendar month at a time (free tier).
     license_auto_renew_free: bool = True
 

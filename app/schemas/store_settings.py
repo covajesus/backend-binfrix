@@ -44,6 +44,8 @@ class StoreSettingsUpdate(BaseModel):
     whatsapp_app_id: str | None = None
     whatsapp_app_secret: str | None = None
     whatsapp_verify_token: str | None = None
+    whatsapp_bot_enabled: bool | None = None
+    deepseek_api_key: str | None = None
     google_shopping_enabled: bool | None = None
     google_shopping_country: str | None = None
     google_shopping_language: str | None = None
@@ -110,6 +112,11 @@ class StoreSettingsOut(BaseModel):
     whatsapp_verify_token: str = ""
     whatsapp_webhook_url: str = ""
     whatsapp_inbox_ready: bool = False
+    whatsapp_bot_enabled: bool = False
+    deepseek_api_key_configured: bool = False
+    whatsapp_bot_ready: bool = False
+    product_mcp_url: str = ""
+    product_mcp_token: str = ""
     google_shopping_enabled: bool = False
     google_shopping_country: str = "CL"
     google_shopping_language: str = "es"

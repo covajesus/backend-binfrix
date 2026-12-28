@@ -28,10 +28,12 @@ def init_db() -> None:
     from app.db.customers_schema import ensure_customer_columns
     from app.db.orders_schema import ensure_order_billing_column
     from app.db.store_settings_schema import ensure_store_settings_columns
+    from app.db.whatsapp_schema import ensure_whatsapp_columns
     from app.db.currency_seed import ensure_countries_and_currencies
 
     Base.metadata.create_all(bind=engine)
     ensure_store_settings_columns()
+    ensure_whatsapp_columns()
     ensure_customer_columns()
     ensure_order_billing_column()
     ensure_blog_post_columns()

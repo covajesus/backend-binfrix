@@ -12,6 +12,8 @@ class WhatsAppConversationOut(BaseModel):
     last_message: str = ""
     last_message_at: datetime | None = None
     message_count: int = 0
+    needs_human: bool = False
+    handoff_reason: str = ""
 
     model_config = {"from_attributes": True}
 

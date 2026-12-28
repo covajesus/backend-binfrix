@@ -1,0 +1,311 @@
+"""WhatsApp auto-reply with the tenant DeepSeek key and tenant product tools."""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.core.exceptions import AppError
+from app.models.store_settings import StoreSettings
+from app.models.tenant import Tenant
+from app.models.whatsapp import WhatsAppConversation, WhatsAppMessage
+from app.services.base import BaseService
+from app.services.deepseek_client import DeepSeekClient
+from app.services.product_catalog_mcp_service import (
+    ProductCatalogMcpService,
+    whatsapp_bot_ready,
+)
+from app.services.whatsapp_service import WhatsAppService
+from app.utils.whatsapp_bot import (
+    CATALOG_TOOL_NAMES,
+    audio_reply_text,
+    catalog_lookup_reply,
+    human_request_reply,
+    is_audio_message,
+    requests_human,
+    unknown_reply,
+    with_greeting,
+)
+
+logger = logging.getLogger("binfrix")
+
+HISTORY_LIMIT = 12
+MAX_TOOL_ROUNDS = 4
+FALLBACK_REPLY = unknown_reply()
+HANDOFF_UNKNOWN = "unknown"
+HANDOFF_HUMAN = "human_requested"
+
+HUMAN_ASSISTANCE_TOOL: dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "request_human_assistance",
+        "description": (
+            "Call this when the customer asks for a person or executive, "
+            "or when the catalog tools cannot answer the question."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "enum": [HANDOFF_UNKNOWN, HANDOFF_HUMAN],
+                    "description": "unknown if the answer is not available; human_requested if the customer asked for a person.",
+                }
+            },
+            "required": ["reason"],
+        },
+    },
+}
+
+
+class WhatsAppBotService(BaseService):
+    """Replies to inbound WhatsApp messages for one tenant."""
+
+    def __init__(self, db: Session, tenant_id: str):
+        super().__init__(db)
+        self.tenant_id = tenant_id
+        self.catalog = ProductCatalogMcpService(db, tenant_id)
+        self.inbox = WhatsAppService(db, tenant_id)
+        self._pending_handoff = ""
+        self._catalog_notice_sent = False
+        self._first_reply = False
+
+    def reply_to_conversations(self, conversation_ids: list[str]) -> int:
+        row = self._settings()
+        if not whatsapp_bot_ready(row):
+            return 0
+        replied = 0
+        for conversation_id in conversation_ids:
+            try:
+                if self._reply_one(row, conversation_id):
+                    replied += 1
+            except Exception:
+                logger.exception(
+                    "WhatsApp bot failed tenant=%s conversation=%s",
+                    self.tenant_id,
+                    conversation_id,
+                )
+                self.db.rollback()
+        return replied
+
+    def _reply_one(self, row: StoreSettings, conversation_id: str) -> bool:
+        conversation = (
+            self.db.query(WhatsAppConversation)
+            .filter(
+                WhatsAppConversation.tenant_id == self.tenant_id,
+                WhatsAppConversation.id == conversation_id,
+            )
+            .first()
+        )
+        if conversation is None:
+            return False
+        inbound = self._latest_inbound(conversation.id)
+        if inbound is None:
+            return False
+        history = self._history(conversation.id)
+        if not history or history[-1]["role"] != "user":
+            return False
+
+        self._pending_handoff = ""
+        self._catalog_notice_sent = False
+        store_name = self._store_name()
+        first_reply = not self._has_bot_reply(conversation.id)
+        self._first_reply = first_reply
+        inbound_text = (inbound.body or "").strip()
+
+        if is_audio_message(inbound.message_type, inbound_text):
+            text = with_greeting(store_name, audio_reply_text(), first_reply=first_reply)
+            self.inbox.reply_as_bot(conversation.id, text)
+            return True
+
+        if requests_human(inbound_text):
+            self.inbox.flag_handoff(conversation.id, HANDOFF_HUMAN)
+            text = with_greeting(store_name, human_request_reply(), first_reply=first_reply)
+            self.inbox.reply_as_bot(conversation.id, text)
+            return True
+
+        text, handoff = self._compose_reply(row, conversation.id, history)
+        if handoff:
+            self.inbox.flag_handoff(conversation.id, handoff)
+        if not text:
+            text = unknown_reply()
+            if not handoff:
+                self.inbox.flag_handoff(conversation.id, HANDOFF_UNKNOWN)
+        text = with_greeting(store_name, text, first_reply=self._first_reply)
+        self.inbox.reply_as_bot(conversation.id, text)
+        return True
+
+    def _compose_reply(
+        self,
+        row: StoreSettings,
+        conversation_id: str,
+        history: list[dict[str, str]],
+    ) -> tuple[str, str]:
+        client = DeepSeekClient(row.deepseek_api_key or "")
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": self._system_prompt()},
+            *history,
+        ]
+        tools = [*self.catalog.deepseek_tools(), HUMAN_ASSISTANCE_TOOL]
+        try:
+            for _ in range(MAX_TOOL_ROUNDS):
+                message = client.complete(messages, tools)
+                tool_calls = message.get("tool_calls") or []
+                if tool_calls:
+                    messages.append(
+                        {
+                            "role": "assistant",
+                            "content": message.get("content") or "",
+                            "tool_calls": tool_calls,
+                        }
+                    )
+                    for call in tool_calls:
+                        messages.append(self._tool_result(conversation_id, call))
+                    continue
+                text = str(message.get("content") or "").strip()
+                handoff = self._pending_handoff
+                if not text:
+                    return unknown_reply(), handoff or HANDOFF_UNKNOWN
+                if text == FALLBACK_REPLY and not handoff:
+                    handoff = HANDOFF_UNKNOWN
+                return text[:4000], handoff
+        except AppError:
+            logger.exception("DeepSeek reply failed tenant=%s", self.tenant_id)
+            return unknown_reply(), HANDOFF_UNKNOWN
+        return unknown_reply(), self._pending_handoff or HANDOFF_UNKNOWN
+
+    def _tool_result(self, conversation_id: str, call: dict[str, Any]) -> dict[str, Any]:
+        function = call.get("function") if isinstance(call, dict) else {}
+        if not isinstance(function, dict):
+            function = {}
+        name = str(function.get("name") or "")
+        raw_args = function.get("arguments") or "{}"
+        try:
+            arguments = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+        except json.JSONDecodeError:
+            arguments = {}
+        if not isinstance(arguments, dict):
+            arguments = {}
+        if name == "request_human_assistance":
+            reason = str(arguments.get("reason") or HANDOFF_UNKNOWN).strip()
+            if reason not in {HANDOFF_UNKNOWN, HANDOFF_HUMAN}:
+                reason = HANDOFF_UNKNOWN
+            self._pending_handoff = reason
+            result: dict[str, Any] = {"ok": True, "handoff": reason}
+        else:
+            if name in CATALOG_TOOL_NAMES:
+                self._announce_catalog_lookup(conversation_id)
+            result = self.catalog.call_tool(name, arguments)
+        return {
+            "role": "tool",
+            "tool_call_id": str(call.get("id") or ""),
+            "content": json.dumps(result, ensure_ascii=False),
+        }
+
+    def _announce_catalog_lookup(self, conversation_id: str) -> None:
+        """Tell the customer, once, that the catalog is being checked."""
+        if self._catalog_notice_sent:
+            return
+        self._catalog_notice_sent = True
+        notice = catalog_lookup_reply()
+        greeted = False
+        if self._first_reply:
+            notice = with_greeting(self._store_name(), notice, first_reply=True)
+            greeted = True
+        try:
+            self.inbox.reply_as_bot(conversation_id, notice)
+            if greeted:
+                self._first_reply = False
+        except Exception:
+            logger.exception(
+                "WhatsApp catalog lookup notice failed tenant=%s conversation=%s",
+                self.tenant_id,
+                conversation_id,
+            )
+
+    def _history(self, conversation_id: str) -> list[dict[str, str]]:
+        rows = (
+            self.db.query(WhatsAppMessage)
+            .filter(
+                WhatsAppMessage.tenant_id == self.tenant_id,
+                WhatsAppMessage.conversation_id == conversation_id,
+            )
+            .order_by(WhatsAppMessage.created_at.desc())
+            .limit(HISTORY_LIMIT)
+            .all()
+        )
+        history: list[dict[str, str]] = []
+        for item in reversed(rows):
+            body = (item.body or "").strip()
+            if not body:
+                continue
+            role = "user" if item.direction == "inbound" else "assistant"
+            history.append({"role": role, "content": body[:2000]})
+        return history
+
+    def _latest_inbound(self, conversation_id: str) -> WhatsAppMessage | None:
+        return (
+            self.db.query(WhatsAppMessage)
+            .filter(
+                WhatsAppMessage.tenant_id == self.tenant_id,
+                WhatsAppMessage.conversation_id == conversation_id,
+                WhatsAppMessage.direction == "inbound",
+            )
+            .order_by(WhatsAppMessage.created_at.desc())
+            .first()
+        )
+
+    def _has_bot_reply(self, conversation_id: str) -> bool:
+        return (
+            self.db.query(WhatsAppMessage.id)
+            .filter(
+                WhatsAppMessage.tenant_id == self.tenant_id,
+                WhatsAppMessage.conversation_id == conversation_id,
+                WhatsAppMessage.sender == "bot",
+            )
+            .first()
+            is not None
+        )
+
+    def _system_prompt(self) -> str:
+        store_name = self._store_name()
+        return (
+            f"Eres el asistente virtual de {store_name} en WhatsApp. "
+            "Preséntate con amabilidad como asistente virtual cuando sea el primer contacto. "
+            "Responde en el idioma del cliente, normalmente español, de forma cordial y profesional. "
+            "Usa las herramientas para consultar solo los productos de esta tienda. "
+            "Antes de usar las herramientas de productos, el sistema ya avisa al cliente que estás revisando. "
+            "No inventes precios, stock ni productos. "
+            "Si no encuentras un producto o no sabes la respuesta, llama a request_human_assistance con reason unknown "
+            "y dile al cliente que una persona del equipo le escribirá. "
+            "Si piden un ejecutivo, un asesor o una persona, llama a request_human_assistance con reason human_requested. "
+            "No menciones otras tiendas ni datos de otros clientes. "
+            "Responde corto, como un mensaje de WhatsApp."
+        )
+
+    def _store_name(self) -> str:
+        tenant = self.db.get(Tenant, self.tenant_id)
+        return (tenant.name if tenant else "") or "la tienda"
+
+    def _settings(self) -> StoreSettings | None:
+        return (
+            self.db.query(StoreSettings)
+            .filter(StoreSettings.tenant_id == self.tenant_id)
+            .first()
+        )
+
+
+def run_whatsapp_bot_replies(tenant_id: str, conversation_ids: list[str]) -> None:
+    """Background entry point. Opens its own database session."""
+    from app.db.session import SessionLocal
+
+    db = SessionLocal()
+    try:
+        WhatsAppBotService(db, tenant_id).reply_to_conversations(conversation_ids)
+    except Exception:
+        logger.exception("WhatsApp bot background task failed tenant=%s", tenant_id)
+    finally:
+        db.close()

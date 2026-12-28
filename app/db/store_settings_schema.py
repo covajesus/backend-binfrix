@@ -397,6 +397,30 @@ def ensure_store_settings_columns() -> list[str]:
                 "ADD COLUMN whatsapp_verify_token VARCHAR(80) NOT NULL DEFAULT ''",
             )
         )
+    if "whatsapp_bot_enabled" not in cols:
+        pending.append(
+            (
+                "whatsapp_bot_enabled",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN whatsapp_bot_enabled TINYINT(1) NOT NULL DEFAULT 0",
+            )
+        )
+    if "deepseek_api_key" not in cols:
+        pending.append(
+            (
+                "deepseek_api_key",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN deepseek_api_key TEXT NULL",
+            )
+        )
+    if "product_mcp_token" not in cols:
+        pending.append(
+            (
+                "product_mcp_token",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN product_mcp_token VARCHAR(80) NOT NULL DEFAULT ''",
+            )
+        )
     if "google_shopping_enabled" not in cols:
         pending.append(
             (

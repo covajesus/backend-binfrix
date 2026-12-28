@@ -146,11 +146,21 @@ class WhatsAppService(BaseService):
             last_message=row.last_message or "",
             last_message_at=row.last_message_at,
             message_count=self.repo.message_count(row.id),
+            needs_human=bool(getattr(row, "needs_human", False)),
+            handoff_reason=getattr(row, "handoff_reason", "") or "",
         )
 
     def list_conversations(self) -> list[WhatsAppConversationOut]:
         self._require_ready()
-        return [self._conversation_out(row) for row in self.repo.list_conversations()]
+        rows = self.repo.list_conversations()
+        rows = sorted(
+            rows,
+            key=lambda item: (
+                0 if getattr(item, "needs_human", False) else 1,
+                -(item.last_message_at.timestamp() if item.last_message_at else 0),
+            ),
+        )
+        return [self._conversation_out(row) for row in rows]
 
     def get_thread(self, conversation_id: str) -> WhatsAppThreadOut:
         self._require_ready()
@@ -194,17 +204,55 @@ class WhatsAppService(BaseService):
         )
         conversation.last_message = text
         conversation.last_message_at = now
+        conversation.needs_human = False
+        conversation.handoff_reason = ""
         self.db.add(message)
         self.commit()
         self.db.refresh(conversation)
         return self.get_thread(conversation.id)
 
-    def ingest_webhook(self, payload: dict[str, Any]) -> int:
-        """Store inbound customer messages. Returns how many new rows were saved."""
+    def flag_handoff(self, conversation_id: str, reason: str) -> None:
+        """Mark a conversation so the admin inbox shows a human-help alert."""
+        conversation = self.repo.get_conversation(conversation_id)
+        if conversation is None:
+            raise NotFoundError("Conversación no encontrada")
+        conversation.needs_human = True
+        conversation.handoff_reason = (reason or "unknown")[:32]
+        self.commit()
+
+    def reply_as_bot(self, conversation_id: str, body: str) -> None:
+        """Send an automatic reply and store it as a bot message."""
+        settings_row = self._require_ready()
+        conversation = self.repo.get_conversation(conversation_id)
+        if conversation is None:
+            raise NotFoundError("Conversación no encontrada")
+        text = (body or "").strip()
+        if not text:
+            raise AppError("El mensaje no puede estar vacío")
+        wa_id = self._send_text(settings_row, conversation.phone, text)
+        now = datetime.now(timezone.utc)
+        conversation.last_message = text
+        conversation.last_message_at = now
+        self.db.add(
+            WhatsAppMessage(
+                tenant_id=self.tenant_id,
+                conversation_id=conversation.id,
+                wa_message_id=wa_id,
+                direction="outbound",
+                sender="bot",
+                body=text,
+                message_type="text",
+                created_at=now,
+            )
+        )
+        self.commit()
+
+    def ingest_webhook(self, payload: dict[str, Any]) -> list[str]:
+        """Store inbound customer messages. Returns conversation ids that received a new message."""
         row = self.repo.settings_row()
         if row is None or not getattr(row, "whatsapp_cloud_enabled", False):
-            return 0
-        saved = 0
+            return []
+        conversation_ids: list[str] = []
         now = datetime.now(timezone.utc)
         for item in iter_inbound_messages(payload):
             if self.repo.message_exists(item["message_id"]):
@@ -234,10 +282,11 @@ class WhatsAppService(BaseService):
                     created_at=now,
                 )
             )
-            saved += 1
-        if saved:
+            if conversation.id not in conversation_ids:
+                conversation_ids.append(conversation.id)
+        if conversation_ids:
             self.commit()
-        return saved
+        return conversation_ids
 
     def _send_text(self, row: StoreSettings, phone: str, body: str) -> str:
         digits = digits_only(phone)
@@ -328,13 +377,14 @@ class WhatsAppWebhookService(BaseService):
         tenant_id: str | None,
         raw_body: bytes,
         signature: str,
-    ) -> None:
+    ) -> tuple[str, list[str]]:
         row = self.settings_by_tenant(tenant_id) if tenant_id else None
         if row is None:
             row = self.settings_by_phone_number_id(webhook_phone_number_id(payload))
         if row is None:
-            return
+            return "", []
         secret = (getattr(row, "whatsapp_app_secret", None) or "").strip()
         if not verify_meta_signature(secret, raw_body, signature):
             raise AppError("Invalid webhook signature", 403)
-        WhatsAppService(self.db, row.tenant_id).ingest_webhook(payload)
+        conversation_ids = WhatsAppService(self.db, row.tenant_id).ingest_webhook(payload)
+        return row.tenant_id, conversation_ids
