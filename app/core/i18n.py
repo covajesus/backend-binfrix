@@ -16,6 +16,9 @@ _API_MESSAGES: dict[str, str] = {
     "El slug ya está en uso": "Slug is already in use",
     "El usuario ya pertenece al tenant": "User already belongs to this tenant",
     "La categoría tiene productos asociados": "Category has associated products",
+    "Sesión cerrada porque se inició sesión en otro dispositivo": (
+        "Session closed because this account signed in on another device"
+    ),
 }
 
 _PREFIX_TRANSLATIONS: tuple[tuple[str, str], ...] = (

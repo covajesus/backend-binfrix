@@ -18,6 +18,7 @@ from app.routers import (
     contact_messages,
     customers,
     dashboard,
+    deepseek_expenses,
     help_pages,
     landing_pages,
     media,
@@ -175,6 +176,7 @@ app.include_router(customers.router, prefix=api_prefix)
 app.include_router(orders.router, prefix=api_prefix)
 app.include_router(payments.router, prefix=api_prefix)
 app.include_router(dashboard.router, prefix=api_prefix)
+app.include_router(deepseek_expenses.router, prefix=api_prefix)
 app.include_router(platform.router, prefix=api_prefix)
 app.include_router(sliders.router, prefix=api_prefix)
 app.include_router(help_pages.router, prefix=api_prefix)

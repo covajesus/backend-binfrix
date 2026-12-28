@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+import uuid
 from datetime import date
 
 import httpx
@@ -71,6 +72,14 @@ class AuthService(BaseService):
             if m.tenant is not None
         ]
 
+    def _rotate_session(self, user: User) -> str:
+        """Issue a new session id so the previous login token stops working."""
+        user.session_id = str(uuid.uuid4())
+        self.db.add(user)
+        self.commit()
+        self.db.refresh(user)
+        return user.session_id
+
     def _login_response(self, user: User) -> LoginResponse:
         user = (
             self.db.query(User)
@@ -79,8 +88,9 @@ class AuthService(BaseService):
             .first()
         )
         tenants = self._tenants_for(user)
+        session_id = self._rotate_session(user)
         return LoginResponse(
-            token=create_access_token(user.id, user.email),
+            token=create_access_token(user.id, user.email, session_id),
             user=serialize_user_out(user),
             tenants=tenants,
             needs_store=not user.is_superadmin and len(tenants) == 0,

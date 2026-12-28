@@ -24,6 +24,7 @@ from app.models.support_ticket import SupportTicket
 from app.models.platform_product import PlatformProduct
 from app.models.tenant import Tenant, TenantMembership
 from app.models.user import User
+from app.models.deepseek_expense import DeepSeekBalanceSnapshot, DeepSeekUsageEvent
 
 __all__ = [
     "Role",
@@ -56,4 +57,6 @@ __all__ = [
     "BlogPost",
     "SeoPage",
     "SupportTicket",
+    "DeepSeekBalanceSnapshot",
+    "DeepSeekUsageEvent",
 ]

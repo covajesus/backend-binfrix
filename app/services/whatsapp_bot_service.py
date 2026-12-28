@@ -14,6 +14,7 @@ from app.models.tenant import Tenant
 from app.models.whatsapp import WhatsAppConversation, WhatsAppMessage
 from app.services.base import BaseService
 from app.services.deepseek_client import DeepSeekClient
+from app.services.deepseek_expense_service import DeepSeekExpenseService
 from app.services.product_catalog_mcp_service import (
     ProductCatalogMcpService,
     whatsapp_bot_ready,
@@ -175,6 +176,7 @@ class WhatsAppBotService(BaseService):
         try:
             for _ in range(MAX_TOOL_ROUNDS):
                 message = client.complete(messages, tools)
+                self._record_usage(client)
                 tool_calls = message.get("tool_calls") or []
                 if tool_calls:
                     messages.append(
@@ -198,6 +200,16 @@ class WhatsAppBotService(BaseService):
             logger.exception("DeepSeek reply failed tenant=%s", self.tenant_id)
             return unknown_reply(), HANDOFF_UNKNOWN
         return unknown_reply(), self._pending_handoff or HANDOFF_UNKNOWN
+
+    def _record_usage(self, client: DeepSeekClient) -> None:
+        """Keep token usage for the DeepSeek expense report. Failures must not block replies."""
+        try:
+            DeepSeekExpenseService(self.db, self.tenant_id).record_completion(
+                client.model,
+                client.last_usage,
+            )
+        except Exception:
+            logger.exception("DeepSeek usage record failed tenant=%s", self.tenant_id)
 
     def _tool_result(self, conversation_id: str, call: dict[str, Any]) -> dict[str, Any]:
         function = call.get("function") if isinstance(call, dict) else {}

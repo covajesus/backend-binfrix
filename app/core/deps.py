@@ -3,7 +3,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.roles import ROLE_ADMIN, is_platform_admin
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, session_is_active
 from app.core.tenant_context import TenantContext
 from app.db.session import get_db
 from app.models.tenant import Tenant, TenantMembership
@@ -37,6 +37,13 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuario no encontrado",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not session_is_active(user.session_id, payload.get("session_id")):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sesión cerrada porque se inició sesión en otro dispositivo",
             headers={"WWW-Authenticate": "Bearer"},
         )
 

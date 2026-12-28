@@ -18,6 +18,31 @@ class DeepSeekClient:
         settings = get_settings()
         self.base_url = settings.deepseek_api_base.rstrip("/")
         self.model = settings.deepseek_model
+        self.last_usage: dict[str, Any] = {}
+
+    def balance(self) -> dict[str, Any]:
+        """Read the remaining wallet from GET /user/balance."""
+        from app.utils.deepseek_expense import parse_balance_payload
+
+        if not self.api_key:
+            raise AppError("DeepSeek API key is not configured for this store")
+        try:
+            with httpx.Client(timeout=20.0) as client:
+                response = client.get(
+                    f"{self.base_url}/user/balance",
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "Accept": "application/json",
+                    },
+                )
+        except httpx.HTTPError as exc:
+            raise AppError("Could not reach DeepSeek", 502) from exc
+        if response.status_code >= 400:
+            raise AppError(f"DeepSeek rejected the balance request ({response.status_code})", 502)
+        data = response.json() if response.content else {}
+        if not isinstance(data, dict):
+            raise AppError("DeepSeek returned an empty balance", 502)
+        return parse_balance_payload(data)
 
     def complete(
         self,
@@ -49,6 +74,8 @@ class DeepSeekClient:
         if response.status_code >= 400:
             raise AppError(f"DeepSeek rejected the request ({response.status_code})", 502)
         data = response.json() if response.content else {}
+        usage = data.get("usage") if isinstance(data, dict) else None
+        self.last_usage = usage if isinstance(usage, dict) else {}
         choices = data.get("choices") or []
         if not choices or not isinstance(choices[0], dict):
             raise AppError("DeepSeek returned an empty reply", 502)
