@@ -148,6 +148,7 @@ class WhatsAppService(BaseService):
             message_count=self.repo.message_count(row.id),
             needs_human=bool(getattr(row, "needs_human", False)),
             handoff_reason=getattr(row, "handoff_reason", "") or "",
+            bot_enabled=bool(getattr(row, "bot_enabled", True)),
         )
 
     def list_conversations(self) -> list[WhatsAppConversationOut]:
@@ -209,6 +210,16 @@ class WhatsAppService(BaseService):
         self.db.add(message)
         self.commit()
         self.db.refresh(conversation)
+        return self.get_thread(conversation.id)
+
+    def set_bot_enabled(self, conversation_id: str, enabled: bool) -> WhatsAppThreadOut:
+        """Turn the automatic agent on or off for one conversation."""
+        self._require_ready()
+        conversation = self.repo.get_conversation(conversation_id)
+        if conversation is None:
+            raise NotFoundError("Conversación no encontrada")
+        conversation.bot_enabled = bool(enabled)
+        self.commit()
         return self.get_thread(conversation.id)
 
     def flag_handoff(self, conversation_id: str, reason: str) -> None:

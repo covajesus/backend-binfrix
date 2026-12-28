@@ -18,6 +18,7 @@ from app.services.product_catalog_mcp_service import (
     ProductCatalogMcpService,
     whatsapp_bot_ready,
 )
+from app.services.whatsapp_bot_config_service import WhatsAppBotConfigService
 from app.services.whatsapp_service import WhatsAppService
 from app.utils.whatsapp_bot import (
     CATALOG_TOOL_NAMES,
@@ -37,6 +38,24 @@ MAX_TOOL_ROUNDS = 4
 FALLBACK_REPLY = unknown_reply()
 HANDOFF_UNKNOWN = "unknown"
 HANDOFF_HUMAN = "human_requested"
+
+FAQ_SEARCH_TOOL: dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "search_faqs",
+        "description": "Search this store frequently asked questions and answers.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Customer question or keywords.",
+                }
+            },
+            "required": ["query"],
+        },
+    },
+}
 
 HUMAN_ASSISTANCE_TOOL: dict[str, Any] = {
     "type": "function",
@@ -68,6 +87,7 @@ class WhatsAppBotService(BaseService):
         super().__init__(db)
         self.tenant_id = tenant_id
         self.catalog = ProductCatalogMcpService(db, tenant_id)
+        self.config = WhatsAppBotConfigService(db, tenant_id)
         self.inbox = WhatsAppService(db, tenant_id)
         self._pending_handoff = ""
         self._catalog_notice_sent = False
@@ -101,6 +121,8 @@ class WhatsAppBotService(BaseService):
             .first()
         )
         if conversation is None:
+            return False
+        if not bool(getattr(conversation, "bot_enabled", True)):
             return False
         inbound = self._latest_inbound(conversation.id)
         if inbound is None:
@@ -149,7 +171,7 @@ class WhatsAppBotService(BaseService):
             {"role": "system", "content": self._system_prompt()},
             *history,
         ]
-        tools = [*self.catalog.deepseek_tools(), HUMAN_ASSISTANCE_TOOL]
+        tools = [*self.catalog.deepseek_tools(), FAQ_SEARCH_TOOL, HUMAN_ASSISTANCE_TOOL]
         try:
             for _ in range(MAX_TOOL_ROUNDS):
                 message = client.complete(messages, tools)
@@ -189,7 +211,9 @@ class WhatsAppBotService(BaseService):
             arguments = {}
         if not isinstance(arguments, dict):
             arguments = {}
-        if name == "request_human_assistance":
+        if name == "search_faqs":
+            result = self.config.search_faqs(str(arguments.get("query") or ""))
+        elif name == "request_human_assistance":
             reason = str(arguments.get("reason") or HANDOFF_UNKNOWN).strip()
             if reason not in {HANDOFF_UNKNOWN, HANDOFF_HUMAN}:
                 reason = HANDOFF_UNKNOWN
@@ -271,20 +295,11 @@ class WhatsAppBotService(BaseService):
         )
 
     def _system_prompt(self) -> str:
-        store_name = self._store_name()
-        return (
-            f"Eres el asistente virtual de {store_name} en WhatsApp. "
-            "Preséntate con amabilidad como asistente virtual cuando sea el primer contacto. "
-            "Responde en el idioma del cliente, normalmente español, de forma cordial y profesional. "
-            "Usa las herramientas para consultar solo los productos de esta tienda. "
-            "Antes de usar las herramientas de productos, el sistema ya avisa al cliente que estás revisando. "
-            "No inventes precios, stock ni productos. "
-            "Si no encuentras un producto o no sabes la respuesta, llama a request_human_assistance con reason unknown "
-            "y dile al cliente que una persona del equipo le escribirá. "
-            "Si piden un ejecutivo, un asesor o una persona, llama a request_human_assistance con reason human_requested. "
-            "No menciones otras tiendas ni datos de otros clientes. "
-            "Responde corto, como un mensaje de WhatsApp."
-        )
+        prompt = self.config.prompt_text()
+        faqs = self.config.faq_context()
+        if faqs:
+            return f"{prompt}\n\n{faqs}"
+        return prompt
 
     def _store_name(self) -> str:
         tenant = self.db.get(Tenant, self.tenant_id)

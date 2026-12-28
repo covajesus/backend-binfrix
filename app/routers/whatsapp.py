@@ -14,10 +14,16 @@ from app.core.exceptions import AppError, raise_http
 from app.core.tenant_context import TenantContext
 from app.db.session import get_db
 from app.schemas.whatsapp import (
+    WhatsAppBotFaqIn,
+    WhatsAppBotFaqOut,
+    WhatsAppBotPromptOut,
+    WhatsAppBotPromptUpdate,
     WhatsAppConversationOut,
+    WhatsAppConversationUpdate,
     WhatsAppReplyIn,
     WhatsAppThreadOut,
 )
+from app.services.whatsapp_bot_config_service import WhatsAppBotConfigService
 from app.services.whatsapp_bot_service import run_whatsapp_bot_replies
 from app.services.whatsapp_service import WhatsAppService, WhatsAppWebhookService
 
@@ -26,6 +32,10 @@ router = APIRouter(prefix="/whatsapp", tags=["whatsapp"])
 
 def _service(ctx: TenantContext, db: Session) -> WhatsAppService:
     return WhatsAppService(db, tenant_id=ctx.tenant.id)
+
+
+def _config(ctx: TenantContext, db: Session) -> WhatsAppBotConfigService:
+    return WhatsAppBotConfigService(db, tenant_id=ctx.tenant.id)
 
 
 @router.get("/conversations", response_model=list[WhatsAppConversationOut])
@@ -47,6 +57,90 @@ def get_conversation(
 ) -> WhatsAppThreadOut:
     try:
         return _service(ctx, db).get_thread(conversation_id)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.patch("/conversations/{conversation_id}", response_model=WhatsAppThreadOut)
+def update_conversation(
+    conversation_id: str,
+    payload: WhatsAppConversationUpdate,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> WhatsAppThreadOut:
+    try:
+        if payload.bot_enabled is None:
+            return _service(ctx, db).get_thread(conversation_id)
+        return _service(ctx, db).set_bot_enabled(conversation_id, payload.bot_enabled)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.get("/bot-prompt", response_model=WhatsAppBotPromptOut)
+def get_bot_prompt(
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> WhatsAppBotPromptOut:
+    try:
+        return _config(ctx, db).get_prompt()
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.put("/bot-prompt", response_model=WhatsAppBotPromptOut)
+def update_bot_prompt(
+    payload: WhatsAppBotPromptUpdate,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> WhatsAppBotPromptOut:
+    try:
+        return _config(ctx, db).update_prompt(payload.body)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.get("/bot-faqs", response_model=list[WhatsAppBotFaqOut])
+def list_bot_faqs(
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> list[WhatsAppBotFaqOut]:
+    return _config(ctx, db).list_faqs()
+
+
+@router.post("/bot-faqs", response_model=WhatsAppBotFaqOut)
+def create_bot_faq(
+    payload: WhatsAppBotFaqIn,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> WhatsAppBotFaqOut:
+    try:
+        return _config(ctx, db).create_faq(payload)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.put("/bot-faqs/{faq_id}", response_model=WhatsAppBotFaqOut)
+def update_bot_faq(
+    faq_id: str,
+    payload: WhatsAppBotFaqIn,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> WhatsAppBotFaqOut:
+    try:
+        return _config(ctx, db).update_faq(faq_id, payload)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.delete("/bot-faqs/{faq_id}")
+def delete_bot_faq(
+    faq_id: str,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
+    try:
+        _config(ctx, db).delete_faq(faq_id)
+        return {"ok": True}
     except AppError as exc:
         raise_http(exc)
 

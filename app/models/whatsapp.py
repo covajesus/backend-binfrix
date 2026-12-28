@@ -29,6 +29,7 @@ class WhatsAppConversation(Base):
     last_message_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     needs_human: Mapped[bool] = mapped_column(Boolean, default=False)
     handoff_reason: Mapped[str] = mapped_column(String(32), default="")
+    bot_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow

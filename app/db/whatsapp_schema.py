@@ -32,6 +32,14 @@ def ensure_whatsapp_columns() -> list[str]:
                 "ADD COLUMN handoff_reason VARCHAR(32) NOT NULL DEFAULT ''",
             )
         )
+    if "bot_enabled" not in cols:
+        statements.append(
+            (
+                "bot_enabled",
+                "ALTER TABLE whatsapp_conversations "
+                "ADD COLUMN bot_enabled BOOLEAN NOT NULL DEFAULT 1",
+            )
+        )
 
     if not statements:
         return []

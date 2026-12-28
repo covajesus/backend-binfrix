@@ -187,30 +187,50 @@ class ProductCatalogMcpService(BaseService):
     def _summary(self, product: CatalogProduct) -> dict[str, Any]:
         symbol = self._currency_symbol()
         store_url = self._store_url()
-        return {
+        variants = self._variant_rows(product)
+        prices = [int(item["price"] or 0) for item in variants if int(item.get("price") or 0) > 0]
+        base_price = int(product.price or 0)
+        price_varies = len(set(prices)) > 1
+        display_price = min(prices) if prices else base_price
+        payload = {
             "id": product.id,
             "sku": product.sku,
             "title": product.title,
             "category": product.category or "",
-            "price": int(product.price or 0),
-            "price_label": f"{symbol}{int(product.price or 0)}",
+            "price": None if price_varies else display_price,
+            "price_from": display_price,
+            "price_varies": price_varies,
+            "price_label": (
+                f"Desde {symbol}{display_price}" if price_varies else f"{symbol}{display_price}"
+            ),
             "compare_at_price": int(product.compare_at_price or 0) or None,
             "stock": int(product.stock or 0),
             "url": f"{store_url}/product/{product.id}" if store_url else "",
         }
+        if variants:
+            payload["sizes"] = sorted({item["size"] for item in variants if item.get("size")})
+            payload["variants"] = variants
+        return payload
 
     def _detail(self, product: CatalogProduct) -> dict[str, Any]:
         detail = self._summary(product)
         detail["description"] = (product.description or "")[:DESCRIPTION_LIMIT]
-        variants = product.variants if isinstance(product.variants, list) else []
-        detail["variants"] = [
-            {
-                "title": str(item.get("title") or item.get("name") or ""),
-                "sku": str(item.get("sku") or ""),
-                "price": item.get("price"),
-                "stock": item.get("stock"),
-            }
-            for item in variants[:12]
-            if isinstance(item, dict)
-        ]
         return detail
+
+    def _variant_rows(self, product: CatalogProduct) -> list[dict[str, Any]]:
+        variants = product.variants if isinstance(product.variants, list) else []
+        rows: list[dict[str, Any]] = []
+        for item in variants[:24]:
+            if not isinstance(item, dict):
+                continue
+            rows.append(
+                {
+                    "title": str(item.get("title") or item.get("name") or ""),
+                    "sku": str(item.get("sku") or ""),
+                    "size": str(item.get("size") or "").strip(),
+                    "color": str(item.get("color") or "").strip(),
+                    "price": int(item.get("price") or 0),
+                    "stock": int(item.get("stock") or 0),
+                }
+            )
+        return rows

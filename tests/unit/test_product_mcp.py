@@ -67,6 +67,27 @@ def test_search_returns_only_the_current_tenant_products(db):
     assert result["products"][0]["url"] == "https://comfy.example/product/" + result["products"][0]["id"]
 
 
+def test_variable_product_exposes_size_prices(db):
+    _seed_store(db, "tenant-a", "comfy", "Sabana", "SAB-1")
+    product = db.query(CatalogProduct).filter(CatalogProduct.sku == "SAB-1").one()
+    product.product_type = "size"
+    product.price = 0
+    product.variants = [
+        {"size": "Queen", "price": 1200, "stock": 2},
+        {"size": "King", "price": 1500, "stock": 1},
+    ]
+    db.commit()
+
+    detail = ProductCatalogMcpService(db, "tenant-a").get_product(sku="SAB-1")["product"]
+
+    assert detail["price_varies"] is True
+    assert detail["price"] is None
+    assert {item["size"]: item["price"] for item in detail["variants"]} == {
+        "Queen": 1200,
+        "King": 1500,
+    }
+
+
 def test_get_product_rejects_another_tenant_sku(db):
     _seed_store(db, "tenant-a", "comfy", "Edredon Comfy", "COM-1")
     _seed_store(db, "tenant-b", "otra", "Edredon Otra", "OTR-1")
