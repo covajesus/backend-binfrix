@@ -1,4 +1,4 @@
-"""Tenant store MCP endpoint for ChatGPT, catalog tools, and review import."""
+"""Tenant store MCP endpoint for ChatGPT, catalog tools, review import, and customer import."""
 
 from __future__ import annotations
 

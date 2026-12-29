@@ -1,4 +1,4 @@
-"""MCP surface for ChatGPT: store tools plus historical review import."""
+"""MCP surface for ChatGPT: store tools, review import, and customer import."""
 
 from __future__ import annotations
 
@@ -7,6 +7,10 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.services.base import BaseService
+from app.services.customer_import_mcp_service import (
+    CUSTOMER_IMPORT_TOOL_NAMES,
+    CustomerImportMcpService,
+)
 from app.services.review_import_mcp_service import REVIEW_IMPORT_TOOL_NAMES, ReviewImportMcpService
 from app.services.store_mcp_service import StoreMcpService
 
@@ -14,7 +18,9 @@ SERVER_INSTRUCTIONS = (
     "Use search_products or get_product to match catalog items. "
     "Use read_old_site_page to read the merchant's previous website. "
     "Use import_product_reviews only with real ratings, authors, and comments copied from that site. "
-    "Never invent ratings. Never delete or rewrite existing reviews."
+    "Never invent ratings. Never delete or rewrite existing reviews. "
+    "Use import_customers only with real names, emails, and phones from the merchant's records. "
+    "Never invent customers. Never delete or rewrite existing customers."
 )
 
 
@@ -25,11 +31,18 @@ class ChatGptMcpService(BaseService):
         super().__init__(db)
         self.store = StoreMcpService(db, tenant_id)
         self.reviews = ReviewImportMcpService(db, tenant_id)
+        self.customers = CustomerImportMcpService(db, tenant_id)
 
     def tool_definitions(self) -> list[dict[str, Any]]:
-        return [*self.store.tool_definitions(), *self.reviews.tool_definitions()]
+        return [
+            *self.store.tool_definitions(),
+            *self.reviews.tool_definitions(),
+            *self.customers.tool_definitions(),
+        ]
 
     def call_tool(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
         if name in REVIEW_IMPORT_TOOL_NAMES:
             return self.reviews.call_tool(name, arguments)
+        if name in CUSTOMER_IMPORT_TOOL_NAMES:
+            return self.customers.call_tool(name, arguments)
         return self.store.call_tool(name, arguments)
