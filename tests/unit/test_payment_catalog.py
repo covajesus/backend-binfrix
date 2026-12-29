@@ -34,3 +34,23 @@ def test_disabled_methods_stay_off_by_default():
     assert merged["CO"]["payu"]["enabled"] is False
     assert merged["CO"]["wompi"]["enabled"] is False
     assert merged["CL"]["webpay"]["enabled"] is False
+
+
+def test_transfer_keeps_account_details():
+    merged = merge_payment_methods(
+        {
+            "CL": {
+                "transfer": {
+                    "enabled": True,
+                    "bank": "BAC",
+                    "account_holder": "Comfy",
+                    "account_number": "123456789",
+                    "account_type": "Ahorro",
+                    "identity_number": "0801199912345",
+                }
+            }
+        }
+    )
+
+    assert merged["CL"]["transfer"]["account_number"] == "123456789"
+    assert merged["CL"]["transfer"]["bank"] == "BAC"

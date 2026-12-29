@@ -106,13 +106,16 @@ def iter_inbound_messages(payload: dict[str, Any]) -> list[dict[str, str]]:
                 message_id = str(message.get("id") or "").strip()
                 if not text or not message_id:
                     continue
+                msg_type = str(message.get("type") or "text")
+                media = message.get(msg_type) if isinstance(message.get(msg_type), dict) else {}
                 rows.append(
                     {
                         "phone": phone,
                         "contact_name": contacts.get(phone, ""),
                         "text": text,
                         "message_id": message_id,
-                        "message_type": str(message.get("type") or "text"),
+                        "message_type": msg_type,
+                        "media_id": str((media or {}).get("id") or "").strip(),
                     }
                 )
     return rows

@@ -21,8 +21,29 @@ CATALOG_TOOL_NAMES = frozenset(
 
 SALES_FLOW_INSTRUCTIONS = """
 Si el cliente pide fotos, imágenes o quiere ver un producto, busca ese producto y llama a send_product_images. No digas que enviaste una foto si la herramienta no la envió.
-Cuando el cliente quiera comprar, cerrar un pedido o pagar, llama a list_payment_methods y pregunta con qué medio de pago quiere pagar. Ofrece únicamente los medios que esa herramienta devuelva como habilitados en esta tienda. No inventes medios de pago, cuentas ni pasarelas.
+Atiende la compra paso a paso, una pregunta por mensaje:
+1. Confirma el producto, la talla, el color y la cantidad.
+2. Pide la ciudad o la dirección de envío.
+3. Llama a quote_order_total y dile el subtotal, el costo de envío de get_shipping_cost y el total. No inventes el envío.
+4. Llama a list_payment_methods y pregunta el medio de pago. Ofrece solo los medios habilitados.
+5. Si elige transferencia, comparte banco, titular, número de cuenta, tipo de cuenta e identificación que devuelva la herramienta. Pide que envíe el comprobante por este chat.
+No inventes medios de pago, cuentas ni pasarelas.
 """.strip()
+
+
+def is_payment_proof_message(message_type: str, body: str) -> bool:
+    """True when the customer sends an image or document that may be a payment receipt."""
+    kind = (message_type or "").strip().lower()
+    return kind in {"image", "document"}
+
+
+def payment_proof_reply() -> str:
+    """Acknowledge a payment receipt and explain the next shipping step."""
+    return (
+        "Gracias, ya recibí tu comprobante. "
+        "Lo revisaremos con cuidado y, una vez verificado el pago, procederemos con el envío de tu pedido. "
+        "Si necesitas agregar algún dato, escríbelo por este chat."
+    )
 
 
 def normalize_text(value: str) -> str:

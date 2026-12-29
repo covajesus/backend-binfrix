@@ -261,6 +261,7 @@ def _to_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsOut:
         currency_locale=cur_locale,
         currency_decimals=cur_decimals,
         payment_methods=_payment_methods_for_row(row),
+        shipping_amount=max(0, int(getattr(row, "shipping_amount", 0) or 0)),
         billing_enabled=bool(row.billing_enabled),
         billing_country=row.billing_country or "CL",
         billing_provider=row.billing_provider or "",
@@ -312,6 +313,7 @@ def _to_public_out(row: StoreSettings, db: Session | None = None) -> StoreSettin
         currency_locale=admin.currency_locale,
         currency_decimals=admin.currency_decimals,
         payment_methods=admin.payment_methods,
+        shipping_amount=admin.shipping_amount,
     )
 
 
@@ -578,6 +580,8 @@ class StoreSettingsService(BaseService):
             if country not in ALLOWED_PAYMENT_COUNTRIES:
                 raise ConflictError(f"País de pagos no válido: {country}")
             data["payment_country"] = country
+        if "shipping_amount" in data and data["shipping_amount"] is not None:
+            data["shipping_amount"] = max(0, int(data["shipping_amount"]))
         if "payment_methods" in data and data["payment_methods"] is not None:
             merged = merge_payment_methods(data["payment_methods"], row.payment_methods)
             data["payment_methods"] = merged

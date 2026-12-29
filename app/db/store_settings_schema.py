@@ -477,6 +477,15 @@ def ensure_store_settings_columns() -> list[str]:
                 "ADD COLUMN facebook_page_id VARCHAR(64) NOT NULL DEFAULT ''",
             )
         )
+    if "shipping_amount" not in cols:
+        pending.append(
+            (
+                "shipping_amount",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN shipping_amount INT NOT NULL DEFAULT 4990",
+            )
+        )
+
     if "instagram_shopping_enabled" not in cols:
         pending.append(
             (

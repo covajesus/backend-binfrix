@@ -104,7 +104,15 @@ class PaymentMethodsMcpService(BaseService):
             payload["checkout_url"] = self._checkout_url(row)
         elif method_id == "transfer":
             payload["checkout_url"] = self._checkout_url(row)
-            payload["note"] = "El pedido queda pendiente hasta confirmar la transferencia."
+            payload["bank"] = str(config.get("bank") or "")
+            payload["account_holder"] = str(config.get("account_holder") or "")
+            payload["account_number"] = str(config.get("account_number") or "")
+            payload["account_type"] = str(config.get("account_type") or "")
+            payload["identity_number"] = str(config.get("identity_number") or "")
+            payload["note"] = (
+                "Comparte estos datos para la transferencia. "
+                "El pedido queda pendiente hasta verificar el comprobante."
+            )
         return payload
 
     def _settings(self) -> StoreSettings | None:

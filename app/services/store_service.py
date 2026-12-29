@@ -197,6 +197,7 @@ class StoreService(BaseService):
         tenant = self._get_public_tenant(tenant_slug)
         count = self.db.query(Order).filter(Order.tenant_id == tenant.id).count()
         items = normalize_line_items([item.model_dump() for item in payload.items])
+        shipping_amount = self._configured_shipping(tenant.id)
 
         customer_id = payload.customer_id
         customer_name = payload.customer_name.strip()
@@ -227,7 +228,7 @@ class StoreService(BaseService):
             status="pending",
             payment_status="pending",
             items=items,
-            total=calc_order_total(items) + int(payload.shipping_amount or 0),
+            total=calc_order_total(items) + shipping_amount,
             notes=payload.notes,
             created_at=today(),
         )
@@ -235,3 +236,12 @@ class StoreService(BaseService):
         self.commit()
         self.db.refresh(order)
         return order
+
+    def _configured_shipping(self, tenant_id: str) -> int:
+        """Return the shipping amount saved in store settings."""
+        row = (
+            self.db.query(StoreSettings)
+            .filter(StoreSettings.tenant_id == tenant_id)
+            .first()
+        )
+        return max(0, int(getattr(row, "shipping_amount", 0) or 0))

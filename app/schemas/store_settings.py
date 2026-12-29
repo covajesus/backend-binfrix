@@ -81,6 +81,7 @@ class StoreSettingsUpdate(BaseModel):
     payment_country: str | None = None
     currency_id: str | None = None
     payment_methods: dict | None = None
+    shipping_amount: int | None = Field(default=None, ge=0)
     billing_enabled: bool | None = None
     billing_country: str | None = None
     billing_provider: str | None = None
@@ -159,6 +160,7 @@ class StoreSettingsOut(BaseModel):
     currency_locale: str = "es-CL"
     currency_decimals: int = 0
     payment_methods: dict = Field(default_factory=dict)
+    shipping_amount: int = 4990
     billing_enabled: bool = False
     billing_country: str = "CL"
     billing_provider: str = ""
@@ -209,3 +211,4 @@ class StoreSettingsPublicOut(BaseModel):
     currency_locale: str = "es-CL"
     currency_decimals: int = 0
     payment_methods: dict = Field(default_factory=dict)
+    shipping_amount: int = 4990

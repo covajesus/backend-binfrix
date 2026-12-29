@@ -33,7 +33,15 @@ def default_payment_methods() -> dict:
     return {
         "CL": {
             "webpay": {"enabled": False, "environment": "sandbox"},
-            "transfer": {"enabled": True, "environment": "sandbox"},
+            "transfer": {
+                "enabled": True,
+                "environment": "sandbox",
+                "bank": "",
+                "account_holder": "",
+                "account_number": "",
+                "account_type": "",
+                "identity_number": "",
+            },
         },
         "VE": {
             "pago_movil": {
@@ -75,7 +83,15 @@ def default_payment_methods() -> dict:
                 "private_key": "",
                 "integrity": "",
             },
-            "transfer": {"enabled": True, "environment": "sandbox"},
+            "transfer": {
+                "enabled": True,
+                "environment": "sandbox",
+                "bank": "",
+                "account_holder": "",
+                "account_number": "",
+                "account_type": "",
+                "identity_number": "",
+            },
         },
     }
 
@@ -110,6 +126,11 @@ def merge_payment_methods(raw: dict | None, previous: dict | None = None) -> dic
             "transfer": {
                 "enabled": _enabled(cl, "transfer", defaults["CL"]["transfer"]["enabled"]),
                 "environment": _environment(transfer.get("environment")),
+                "bank": _text(transfer.get("bank")),
+                "account_holder": _text(transfer.get("account_holder")),
+                "account_number": _text(transfer.get("account_number")),
+                "account_type": _text(transfer.get("account_type")),
+                "identity_number": _text(transfer.get("identity_number")),
             },
         },
         "VE": {
@@ -155,6 +176,11 @@ def merge_payment_methods(raw: dict | None, previous: dict | None = None) -> dic
             "transfer": {
                 "enabled": _enabled(co, "transfer", True),
                 "environment": _environment(co_transfer.get("environment")),
+                "bank": _text(co_transfer.get("bank")),
+                "account_holder": _text(co_transfer.get("account_holder")),
+                "account_number": _text(co_transfer.get("account_number")),
+                "account_type": _text(co_transfer.get("account_type")),
+                "identity_number": _text(co_transfer.get("identity_number")),
             },
         },
     }

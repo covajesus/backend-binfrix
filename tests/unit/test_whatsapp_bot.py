@@ -253,6 +253,8 @@ def test_bot_prompt_asks_for_images_and_payment_methods(db):
     assert conversation_id
     assert "send_product_images" in prompt
     assert "list_payment_methods" in prompt
+    assert "quote_order_total" in prompt
+    assert "número de cuenta" in prompt
 
 
 def test_bot_sends_product_images_when_the_customer_asks(db, monkeypatch):
@@ -319,3 +321,38 @@ def test_bot_sends_product_images_when_the_customer_asks(db, monkeypatch):
     assert replied == 1
     assert sent_images == ["https://cdn.example/comfy.jpg"]
     assert any("foto del edredón" in text.lower() for text in sent_text)
+
+
+def test_bot_acknowledges_payment_proof_without_deepseek(db, monkeypatch):
+    conversation_id = _seed_bot_conversation(db, body="[Imagen]", message_type="image")
+    sent: list[str] = []
+    flagged: list[str] = []
+
+    def fake_reply(self, conv_id, text):
+        sent.append(text)
+
+    def fake_flag(self, conv_id, reason):
+        flagged.append(reason)
+
+    def fail_complete(self, messages, tools=None):
+        raise AssertionError("DeepSeek should not run for a payment proof")
+
+    monkeypatch.setattr(
+        "app.services.whatsapp_service.WhatsAppService.reply_as_bot",
+        fake_reply,
+    )
+    monkeypatch.setattr(
+        "app.services.whatsapp_service.WhatsAppService.flag_handoff",
+        fake_flag,
+    )
+    monkeypatch.setattr(
+        "app.services.deepseek_client.DeepSeekClient.complete",
+        fail_complete,
+    )
+
+    replied = WhatsAppBotService(db, "tenant-a").reply_to_conversations([conversation_id])
+
+    assert replied == 1
+    assert flagged == ["payment_proof"]
+    assert "verificado" in sent[0].lower()
+    assert "envío" in sent[0].lower() or "envio" in sent[0].lower()

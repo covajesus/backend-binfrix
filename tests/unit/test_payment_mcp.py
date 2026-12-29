@@ -54,7 +54,13 @@ def test_list_payment_methods_returns_only_enabled_store_methods(db):
         {
             "CL": {
                 "webpay": {"enabled": False, "environment": "sandbox"},
-                "transfer": {"enabled": True, "environment": "sandbox"},
+                "transfer": {
+                    "enabled": True,
+                    "environment": "sandbox",
+                    "bank": "BAC",
+                    "account_holder": "Comfy",
+                    "account_number": "998877",
+                },
             },
             "CO": {"transfer": {"enabled": True, "environment": "sandbox"}},
         },
@@ -64,6 +70,7 @@ def test_list_payment_methods_returns_only_enabled_store_methods(db):
 
     assert result["payment_country"] == "CL"
     assert [item["id"] for item in result["methods"]] == ["transfer"]
+    assert result["methods"][0]["account_number"] == "998877"
     assert result["checkout_url"] == "https://comfy.example/checkout"
 
 

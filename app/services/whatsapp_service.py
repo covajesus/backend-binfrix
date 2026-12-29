@@ -321,6 +321,7 @@ class WhatsAppService(BaseService):
                 conversation.contact_name = item["contact_name"]
             conversation.last_message = item["text"]
             conversation.last_message_at = now
+            media_url = self._store_inbound_media(row, item.get("media_id") or "")
             self.db.add(
                 WhatsAppMessage(
                     tenant_id=self.tenant_id,
@@ -330,6 +331,7 @@ class WhatsAppService(BaseService):
                     sender="customer",
                     body=item["text"],
                     message_type=item.get("message_type") or "text",
+                    media_url=media_url,
                     created_at=now,
                 )
             )
@@ -338,6 +340,35 @@ class WhatsAppService(BaseService):
         if conversation_ids:
             self.commit()
         return conversation_ids
+
+    def _store_inbound_media(self, row: StoreSettings | None, media_id: str) -> str:
+        """Download a Cloud API media object and store it as a public file URL."""
+        media_id = (media_id or "").strip()
+        token = ((row.whatsapp_meta_access_token if row else "") or "").strip()
+        if not media_id or not token:
+            return ""
+        try:
+            content = self._download_media(token, media_id)
+            from app.services.media_service import MediaService
+
+            return MediaService().save_bytes(content)
+        except Exception:
+            return ""
+
+    def _download_media(self, token: str, media_id: str) -> bytes:
+        headers = {"Authorization": f"Bearer {token}"}
+        meta_url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{media_id}"
+        with httpx.Client(timeout=30.0) as client:
+            meta = client.get(meta_url, headers=headers)
+            if meta.status_code >= 400:
+                raise AppError("WhatsApp media metadata failed", 502)
+            file_url = str((meta.json() or {}).get("url") or "").strip()
+            if not file_url:
+                raise AppError("WhatsApp media URL missing", 502)
+            downloaded = client.get(file_url, headers=headers)
+            if downloaded.status_code >= 400 or not downloaded.content:
+                raise AppError("WhatsApp media download failed", 502)
+            return downloaded.content
 
     def _send_text(self, row: StoreSettings, phone: str, body: str) -> str:
         digits = digits_only(phone)

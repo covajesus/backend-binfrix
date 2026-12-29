@@ -69,6 +69,7 @@ class StoreSettings(Base):
         String(36), ForeignKey("currencies.id"), nullable=True, index=True
     )
     payment_methods: Mapped[dict] = mapped_column(JSON, default=dict)
+    shipping_amount: Mapped[int] = mapped_column(Integer, default=4990, nullable=False)
     billing_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     billing_country: Mapped[str] = mapped_column(String(5), default="CL")
     billing_provider: Mapped[str] = mapped_column(String(40), default="")

@@ -25,6 +25,7 @@ CONTENT_TYPES = {
     ".gif": "image/gif",
     ".ico": "image/x-icon",
     ".webp": "image/webp",
+    ".pdf": "application/pdf",
 }
 
 
@@ -35,6 +36,16 @@ def detect_image(content: bytes) -> tuple[str, str] | None:
             return extension, media_type
     if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
         return ".webp", "image/webp"
+    return None
+
+
+def detect_inbound_file(content: bytes) -> tuple[str, str] | None:
+    """Return the extension and media type for an inbound image or PDF."""
+    detected = detect_image(content)
+    if detected is not None:
+        return detected
+    if content.startswith(b"%PDF"):
+        return ".pdf", "application/pdf"
     return None
 
 
@@ -61,6 +72,23 @@ class MediaService:
             request_base = request_base_url.rstrip("/")
             if "localhost" not in request_base and "127.0.0.1" not in request_base:
                 base = request_base
+        prefix = get_settings().api_prefix.rstrip("/")
+        return f"{base}{prefix}/media/files/{filename}"
+
+    def save_bytes(self, content: bytes) -> str:
+        """Save inbound image or PDF bytes and return the public media URL."""
+        if not content:
+            raise AppError("The file is empty", 400)
+        if len(content) > MAX_IMAGE_BYTES:
+            raise AppError("The file must be 10 MB or smaller", 400)
+        detected = detect_inbound_file(content)
+        if detected is None:
+            raise AppError("Use a JPG, PNG, WebP, GIF, ICO or PDF file", 400)
+        extension, _ = detected
+        MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+        filename = f"{uuid.uuid4().hex}{extension}"
+        (MEDIA_DIR / filename).write_bytes(content)
+        base = get_settings().api_public_url.rstrip("/")
         prefix = get_settings().api_prefix.rstrip("/")
         return f"{base}{prefix}/media/files/{filename}"
 

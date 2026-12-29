@@ -29,6 +29,8 @@ from app.utils.whatsapp_bot import (
     catalog_lookup_reply,
     human_request_reply,
     is_audio_message,
+    is_payment_proof_message,
+    payment_proof_reply,
     requests_human,
     unknown_reply,
     with_greeting,
@@ -42,6 +44,7 @@ MAX_IMAGES_PER_REPLY = 3
 FALLBACK_REPLY = unknown_reply()
 HANDOFF_UNKNOWN = "unknown"
 HANDOFF_HUMAN = "human_requested"
+HANDOFF_PAYMENT = "payment_proof"
 
 FAQ_SEARCH_TOOL: dict[str, Any] = {
     "type": "function",
@@ -164,6 +167,12 @@ class WhatsAppBotService(BaseService):
 
         if is_audio_message(inbound.message_type, inbound_text):
             text = with_greeting(store_name, audio_reply_text(), first_reply=first_reply)
+            self.inbox.reply_as_bot(conversation.id, text)
+            return True
+
+        if is_payment_proof_message(inbound.message_type, inbound_text):
+            self.inbox.flag_handoff(conversation.id, HANDOFF_PAYMENT)
+            text = with_greeting(store_name, payment_proof_reply(), first_reply=first_reply)
             self.inbox.reply_as_bot(conversation.id, text)
             return True
 
