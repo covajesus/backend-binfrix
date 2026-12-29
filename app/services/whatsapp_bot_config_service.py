@@ -1,4 +1,4 @@
-"""Tenant WhatsApp agent prompt and FAQ management."""
+"""Tenant agent prompt and FAQ management, scoped by channel."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from app.schemas.whatsapp import (
 )
 from app.services.base import BaseService
 from app.utils.whatsapp_bot_prompt import (
+    BOT_CHANNELS,
     PROMPT_VERSION,
     is_legacy_prompt,
     render_default_prompt,
@@ -21,18 +22,19 @@ from app.utils.whatsapp_bot_prompt import (
 
 
 class WhatsAppBotConfigService(BaseService):
-    """Reads and writes the stored agent prompt and FAQs for one tenant."""
+    """Reads and writes the stored agent prompt and FAQs for one tenant channel."""
 
-    def __init__(self, db: Session, tenant_id: str):
+    def __init__(self, db: Session, tenant_id: str, channel: str = "whatsapp"):
         super().__init__(db)
         self.tenant_id = tenant_id
+        self.channel = self._normalize_channel(channel)
 
     def get_prompt(self) -> WhatsAppBotPromptOut:
         row = self._ensure_prompt()
         return WhatsAppBotPromptOut(body=row.body, version=row.version, updated_at=row.updated_at)
 
     def prompt_text(self) -> str:
-        """Return the prompt the bot must follow for this tenant."""
+        """Return the prompt the bot must follow for this tenant and channel."""
         return self._ensure_prompt().body
 
     def update_prompt(self, body: str) -> WhatsAppBotPromptOut:
@@ -49,7 +51,10 @@ class WhatsAppBotConfigService(BaseService):
     def list_faqs(self) -> list[WhatsAppBotFaqOut]:
         rows = (
             self.db.query(WhatsAppBotFaq)
-            .filter(WhatsAppBotFaq.tenant_id == self.tenant_id)
+            .filter(
+                WhatsAppBotFaq.tenant_id == self.tenant_id,
+                WhatsAppBotFaq.channel == self.channel,
+            )
             .order_by(WhatsAppBotFaq.sort_order.asc(), WhatsAppBotFaq.created_at.asc())
             .all()
         )
@@ -60,6 +65,7 @@ class WhatsAppBotConfigService(BaseService):
             self.db.query(WhatsAppBotFaq)
             .filter(
                 WhatsAppBotFaq.tenant_id == self.tenant_id,
+                WhatsAppBotFaq.channel == self.channel,
                 WhatsAppBotFaq.enabled.is_(True),
             )
             .order_by(WhatsAppBotFaq.sort_order.asc(), WhatsAppBotFaq.created_at.asc())
@@ -84,6 +90,7 @@ class WhatsAppBotConfigService(BaseService):
     def create_faq(self, payload: WhatsAppBotFaqIn) -> WhatsAppBotFaqOut:
         row = WhatsAppBotFaq(
             tenant_id=self.tenant_id,
+            channel=self.channel,
             question=payload.question.strip(),
             answer=payload.answer.strip(),
             sort_order=int(payload.sort_order or 0),
@@ -121,14 +128,18 @@ class WhatsAppBotConfigService(BaseService):
     def _ensure_prompt(self) -> WhatsAppBotPrompt:
         row = (
             self.db.query(WhatsAppBotPrompt)
-            .filter(WhatsAppBotPrompt.tenant_id == self.tenant_id)
+            .filter(
+                WhatsAppBotPrompt.tenant_id == self.tenant_id,
+                WhatsAppBotPrompt.channel == self.channel,
+            )
             .first()
         )
         store_name = self._store_name()
-        default_body = render_default_prompt(store_name)
+        default_body = render_default_prompt(store_name, self.channel)
         if row is None:
             row = WhatsAppBotPrompt(
                 tenant_id=self.tenant_id,
+                channel=self.channel,
                 body=default_body,
                 version=PROMPT_VERSION,
             )
@@ -148,6 +159,7 @@ class WhatsAppBotConfigService(BaseService):
             self.db.query(WhatsAppBotFaq)
             .filter(
                 WhatsAppBotFaq.tenant_id == self.tenant_id,
+                WhatsAppBotFaq.channel == self.channel,
                 WhatsAppBotFaq.id == faq_id,
             )
             .first()
@@ -159,3 +171,10 @@ class WhatsAppBotConfigService(BaseService):
     def _store_name(self) -> str:
         tenant = self.db.get(Tenant, self.tenant_id)
         return (tenant.name if tenant else "") or "la tienda"
+
+    @staticmethod
+    def _normalize_channel(channel: str) -> str:
+        value = (channel or "whatsapp").strip().lower()
+        if value not in BOT_CHANNELS:
+            raise AppError("Canal de asistente no válido")
+        return value

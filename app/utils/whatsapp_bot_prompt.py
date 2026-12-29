@@ -1,8 +1,10 @@
-"""Default WhatsApp agent prompt stored per tenant."""
+"""Default agent prompt stored per tenant and channel."""
 
 from __future__ import annotations
 
 PROMPT_VERSION = 5
+
+BOT_CHANNELS = ("whatsapp", "facebook", "instagram")
 
 DEFAULT_BOT_PROMPT = """Eres el asistente virtual de ventas de {store_name} en WhatsApp.
 Preséntate con amabilidad como asistente virtual en el primer contacto.
@@ -31,10 +33,22 @@ LEGACY_PROMPTS = (
 )
 
 
-def render_default_prompt(store_name: str) -> str:
-    """Fill the store name into the default agent prompt."""
+CHANNEL_LABELS = {
+    "whatsapp": "WhatsApp",
+    "facebook": "Facebook Messenger y en los comentarios de la Página",
+    "instagram": "Instagram Direct y en los comentarios de Instagram",
+}
+
+
+def render_default_prompt(store_name: str, channel: str = "whatsapp") -> str:
+    """Fill the store name and channel into the default agent prompt."""
     name = (store_name or "").strip() or "la tienda"
-    return DEFAULT_BOT_PROMPT.replace("{store_name}", name).strip()
+    label = CHANNEL_LABELS.get(channel, CHANNEL_LABELS["whatsapp"])
+    text = DEFAULT_BOT_PROMPT.replace("{store_name}", name)
+    if channel != "whatsapp":
+        text = text.replace("en WhatsApp", f"en {label}")
+        text = text.replace("como un mensaje de WhatsApp", f"como un mensaje de {label.split(' y ')[0]}")
+    return text.strip()
 
 
 def is_legacy_prompt(body: str) -> bool:

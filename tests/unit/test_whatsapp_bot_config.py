@@ -93,6 +93,32 @@ def test_faq_search_stays_inside_tenant(db):
     assert "Honduras" in result["faqs"][0]["answer"]
 
 
+def test_channel_brains_keep_separate_prompts_and_faqs(db):
+    _seed(db)
+    whatsapp = WhatsAppBotConfigService(db, "tenant-a", "whatsapp")
+    facebook = WhatsAppBotConfigService(db, "tenant-a", "facebook")
+    instagram = WhatsAppBotConfigService(db, "tenant-a", "instagram")
+
+    whatsapp.update_prompt("Eres el vendedor de Comfy en WhatsApp y confirmas la talla.")
+    facebook.update_prompt("Eres el vendedor de Comfy en Facebook y respondes comentarios.")
+    instagram.update_prompt("Eres el vendedor de Comfy en Instagram y respondes Direct.")
+
+    assert "WhatsApp" in whatsapp.prompt_text()
+    assert "Facebook" in facebook.prompt_text()
+    assert "Instagram" in instagram.prompt_text()
+    assert "WhatsApp" not in facebook.prompt_text()
+    assert facebook.get_prompt().body.startswith("Eres el vendedor de Comfy en Facebook")
+
+    whatsapp.create_faq(WhatsAppBotFaqIn(question="Hacen envíos?", answer="Sí, por WhatsApp."))
+    facebook.create_faq(WhatsAppBotFaqIn(question="Hacen envíos?", answer="Sí, por Facebook."))
+    assert whatsapp.search_faqs("envíos")["faqs"][0]["answer"] == "Sí, por WhatsApp."
+    assert facebook.search_faqs("envíos")["faqs"][0]["answer"] == "Sí, por Facebook."
+    assert instagram.search_faqs("envíos")["count"] == 0
+    assert "Facebook" in render_default_prompt("Comfy", "facebook")
+    assert "Instagram" in render_default_prompt("Comfy", "instagram")
+    assert "WhatsApp" in render_default_prompt("Comfy")
+
+
 def test_bot_skips_chat_when_conversation_bot_is_off(db, monkeypatch):
     _seed(db)
     conversation = WhatsAppConversation(

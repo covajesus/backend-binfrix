@@ -13,6 +13,7 @@ from app.services.social_inbox_service import (
     social_bot_ready,
     social_conversation_bot_allowed,
 )
+from app.services.whatsapp_bot_config_service import WhatsAppBotConfigService
 from app.services.whatsapp_bot_service import WhatsAppBotService
 
 logger = logging.getLogger("binfrix")
@@ -24,6 +25,7 @@ class SocialBotService(WhatsAppBotService):
     def __init__(self, db: Session, tenant_id: str, channel: str):
         super().__init__(db, tenant_id)
         self.channel = channel
+        self.config = WhatsAppBotConfigService(db, tenant_id, channel=channel)
         self.inbox = SocialInboxService(db, tenant_id, channel)
 
     def _bot_ready(self, row: StoreSettings | None) -> bool:
