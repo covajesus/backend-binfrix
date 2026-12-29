@@ -113,7 +113,10 @@ def test_chatgpt_mcp_lists_import_tools_and_whatsapp_does_not(db):
 
     assert "import_product_reviews" in names
     assert "read_old_site_page" in names
+    assert "assign_review_customer" in names
+    assert "list_product_reviews" in names
     assert "import_product_reviews" not in whatsapp
+    assert "assign_review_customer" not in whatsapp
 
     response = handle_mcp_request(
         chatgpt,

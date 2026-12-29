@@ -188,3 +188,58 @@ def test_review_display_name_comes_from_customer_id(db):
     assert admin[0].author_name == "Ana Lopez"
     assert admin[0].customer_id == customer.id
 
+
+def test_assign_customer_requires_non_test_review_and_customer(db):
+    tenant, product, customer = _tenant_graph(db)
+    review = ProductReview(
+        tenant_id=tenant.id,
+        product_id=product.id,
+        customer_name="Prueba",
+        rating=5,
+        comment="Texto original",
+        status_id=0,
+        is_visible=False,
+        testing_status_id=0,
+    )
+    test_review = ProductReview(
+        tenant_id=tenant.id,
+        product_id=product.id,
+        customer_name="",
+        rating=4,
+        comment="Reseña de prueba",
+        status_id=0,
+        is_visible=False,
+        testing_status_id=1,
+    )
+    test_customer = Customer(
+        id="cust-test",
+        tenant_id=tenant.id,
+        first_name="Cliente",
+        last_name="Falso",
+        email="falso@example.com",
+        testing_status_id=1,
+        created_at=date(2026, 1, 1),
+    )
+    db.add_all([review, test_review, test_customer])
+    db.commit()
+    service = ProductReviewService(db, tenant_id=tenant.id)
+
+    assigned = service.assign_customer(review.id, customer.id)
+    db.refresh(review)
+    assert assigned.customer_id == customer.id
+    assert assigned.author_name == "Ana Lopez"
+    assert review.comment == "Texto original"
+
+    try:
+        service.assign_customer(test_review.id, customer.id)
+        raise AssertionError("test review should be rejected")
+    except Exception as exc:
+        assert "testing_status_id 0" in str(exc)
+
+    try:
+        service.assign_customer(review.id, test_customer.id)
+        raise AssertionError("test customer should be rejected")
+    except Exception as exc:
+        assert "testing_status_id 0" in str(exc)
+
+

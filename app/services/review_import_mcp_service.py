@@ -20,6 +20,8 @@ REVIEW_IMPORT_TOOL_NAMES = {
     "read_old_site_page",
     "list_imported_reviews",
     "import_product_reviews",
+    "list_product_reviews",
+    "assign_review_customer",
 }
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
@@ -94,6 +96,33 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
         "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
     },
+    {
+        "name": "list_product_reviews",
+        "description": (
+            "List product_reviews rows for this store, including review id, customer_id, "
+            "and testing_status_id. Use this before assign_review_customer."
+        ),
+        "inputSchema": {"type": "object", "properties": {}},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "assign_review_customer",
+        "description": (
+            "Set customer_id on one product review. Allowed only when the review has "
+            "testing_status_id 0 and the customer has testing_status_id 0. "
+            "The displayed author name then comes from that customer. "
+            "Review text is not changed."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "review_id": {"type": "string"},
+                "customer_id": {"type": "string"},
+            },
+            "required": ["review_id", "customer_id"],
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+    },
 ]
 
 
@@ -136,6 +165,16 @@ class ReviewImportMcpService(BaseService):
             return self.read_old_site_page(str(args.get("url") or ""))
         if name == "list_imported_reviews":
             return self.list_imported_reviews()
+        if name == "list_product_reviews":
+            return self.list_product_reviews()
+        if name == "assign_review_customer":
+            try:
+                return self.assign_review_customer(
+                    str(args.get("review_id") or ""),
+                    str(args.get("customer_id") or ""),
+                )
+            except AppError as exc:
+                return {"error": exc.message}
         if name == "import_product_reviews":
             reviews = args.get("reviews")
             if not isinstance(reviews, list):
@@ -147,6 +186,46 @@ class ReviewImportMcpService(BaseService):
             except AppError as exc:
                 return {"error": exc.message}
         return {"error": f"Unknown tool: {name}"}
+
+    def list_product_reviews(self) -> dict[str, Any]:
+        """Return store product_reviews rows without changing stored text."""
+        rows = [
+            row
+            for row in self.reviews.list_admin_reviews()
+            if row.kind != "imported"
+        ]
+        return {
+            "count": len(rows),
+            "reviews": [
+                {
+                    "id": row.id,
+                    "product_id": row.product_id,
+                    "product_title": row.product_title,
+                    "customer_id": row.customer_id,
+                    "author_name": row.author_name,
+                    "rating": row.rating,
+                    "comment": row.comment,
+                    "status_id": row.status_id,
+                    "is_visible": row.is_visible,
+                    "testing_status_id": row.testing_status_id,
+                    "created_at": row.created_at.isoformat(),
+                }
+                for row in rows
+            ],
+        }
+
+    def assign_review_customer(self, review_id: str, customer_id: str) -> dict[str, Any]:
+        """Attach a customer_id to a review whose testing_status_id is 0."""
+        if not review_id or not customer_id:
+            return {"error": "review_id and customer_id are required"}
+        row = self.reviews.assign_customer(review_id, customer_id)
+        return {
+            "id": row.id,
+            "customer_id": row.customer_id,
+            "author_name": row.author_name,
+            "testing_status_id": row.testing_status_id,
+            "comment": row.comment,
+        }
 
     def list_imported_reviews(self) -> dict[str, Any]:
         rows = [
