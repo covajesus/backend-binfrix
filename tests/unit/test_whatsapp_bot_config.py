@@ -66,6 +66,18 @@ def test_custom_prompt_is_kept(db):
     assert "confirmas la talla" in service.prompt_text()
 
 
+def test_rewritten_default_prompt_is_kept_without_catalog_keywords(db):
+    _seed(db)
+    service = WhatsAppBotConfigService(db, "tenant-a")
+    custom = (
+        "Eres el asistente virtual de ventas de Comfy en WhatsApp.\n"
+        "Atiende con calma, confirma el pedido y no inventes precios."
+    )
+    service.update_prompt(custom)
+    assert service.get_prompt().body == custom
+    assert "Atiende con calma" in service.prompt_text()
+
+
 def test_faq_search_stays_inside_tenant(db):
     _seed(db)
     db.add(Tenant(id="tenant-b", name="Otra", slug="otra"))
@@ -112,5 +124,92 @@ def test_bot_skips_chat_when_conversation_bot_is_off(db, monkeypatch):
         "app.services.whatsapp_service.WhatsAppService.reply_as_bot",
         fail_reply,
     )
+    replied = WhatsAppBotService(db, "tenant-a").reply_to_conversations([conversation.id])
+    assert replied == 0
+
+
+def test_bot_can_reply_on_one_chat_when_global_switch_is_off(db, monkeypatch):
+    _seed(db)
+    settings = db.query(StoreSettings).filter(StoreSettings.tenant_id == "tenant-a").one()
+    settings.whatsapp_bot_enabled = False
+    conversation = WhatsAppConversation(
+        tenant_id="tenant-a",
+        phone="50488887777",
+        contact_name="Jesus",
+        bot_enabled=True,
+        bot_solo_enabled=True,
+    )
+    db.add(conversation)
+    db.flush()
+    db.add(
+        WhatsAppMessage(
+            tenant_id="tenant-a",
+            conversation_id=conversation.id,
+            wa_message_id="wamid.solo",
+            direction="inbound",
+            sender="customer",
+            body="Hola",
+            message_type="text",
+            created_at=datetime.now(timezone.utc),
+        )
+    )
+    db.commit()
+
+    def fake_reply(self, conv_id, text):
+        return None
+
+    monkeypatch.setattr(
+        "app.services.whatsapp_service.WhatsAppService.reply_as_bot",
+        fake_reply,
+    )
+    monkeypatch.setattr(
+        WhatsAppBotService,
+        "_reply_one",
+        lambda self, row, conversation_id: True,
+    )
+    from app.services.product_catalog_mcp_service import conversation_bot_allowed
+
+    assert conversation_bot_allowed(settings, conversation) is True
+    replied = WhatsAppBotService(db, "tenant-a").reply_to_conversations([conversation.id])
+    assert replied == 1
+
+
+def test_bot_stays_silent_on_other_chats_when_global_switch_is_off(db, monkeypatch):
+    _seed(db)
+    settings = db.query(StoreSettings).filter(StoreSettings.tenant_id == "tenant-a").one()
+    settings.whatsapp_bot_enabled = False
+    conversation = WhatsAppConversation(
+        tenant_id="tenant-a",
+        phone="50488886666",
+        contact_name="Ana",
+        bot_enabled=True,
+        bot_solo_enabled=False,
+    )
+    db.add(conversation)
+    db.flush()
+    db.add(
+        WhatsAppMessage(
+            tenant_id="tenant-a",
+            conversation_id=conversation.id,
+            wa_message_id="wamid.other",
+            direction="inbound",
+            sender="customer",
+            body="Hola",
+            message_type="text",
+            created_at=datetime.now(timezone.utc),
+        )
+    )
+    db.commit()
+
+    def fail_reply(self, conv_id, text):
+        raise AssertionError("Bot must stay silent on chats that are not enabled for testing")
+
+    monkeypatch.setattr(
+        "app.services.whatsapp_service.WhatsAppService.reply_as_bot",
+        fail_reply,
+    )
+    from app.services.product_catalog_mcp_service import conversation_bot_allowed
+
+    assert conversation_bot_allowed(settings, conversation) is False
     replied = WhatsAppBotService(db, "tenant-a").reply_to_conversations([conversation.id])
     assert replied == 0

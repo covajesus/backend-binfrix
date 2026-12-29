@@ -125,7 +125,7 @@ def test_bot_requires_this_tenant_deepseek_key():
         whatsapp_phone_number_id="104",
         whatsapp_meta_access_token="meta",
         whatsapp_verify_token="verify",
-        whatsapp_bot_enabled=True,
+        whatsapp_bot_enabled=False,
         deepseek_api_key="",
     )
     assert whatsapp_bot_ready(row) is False

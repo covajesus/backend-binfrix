@@ -148,8 +148,15 @@ class WhatsAppService(BaseService):
             message_count=self.repo.message_count(row.id),
             needs_human=bool(getattr(row, "needs_human", False)),
             handoff_reason=getattr(row, "handoff_reason", "") or "",
-            bot_enabled=bool(getattr(row, "bot_enabled", True)),
+            bot_enabled=self._chat_bot_switch(row),
         )
+
+    def _chat_bot_switch(self, row: WhatsAppConversation) -> bool:
+        """Return the per-chat switch shown in the inbox."""
+        settings = self.repo.settings_row()
+        if settings and getattr(settings, "whatsapp_bot_enabled", False):
+            return bool(getattr(row, "bot_enabled", True))
+        return bool(getattr(row, "bot_solo_enabled", False))
 
     def list_conversations(self) -> list[WhatsAppConversationOut]:
         self._require_ready()
@@ -218,7 +225,11 @@ class WhatsAppService(BaseService):
         conversation = self.repo.get_conversation(conversation_id)
         if conversation is None:
             raise NotFoundError("Conversación no encontrada")
-        conversation.bot_enabled = bool(enabled)
+        settings = self.repo.settings_row()
+        if settings and getattr(settings, "whatsapp_bot_enabled", False):
+            conversation.bot_enabled = bool(enabled)
+        else:
+            conversation.bot_solo_enabled = bool(enabled)
         self.commit()
         return self.get_thread(conversation.id)
 

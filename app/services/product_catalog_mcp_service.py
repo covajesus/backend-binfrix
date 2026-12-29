@@ -62,16 +62,24 @@ def product_mcp_url(public_base: str | None = None) -> str:
 
 
 def whatsapp_bot_ready(row: StoreSettings | None) -> bool:
-    """True when this tenant can auto-reply on WhatsApp with its own DeepSeek key."""
+    """True when this tenant has WhatsApp Cloud API and its own DeepSeek key."""
     if row is None:
         return False
     from app.services.whatsapp_service import whatsapp_cloud_ready
 
     return bool(
-        getattr(row, "whatsapp_bot_enabled", False)
-        and (getattr(row, "deepseek_api_key", None) or "").strip()
+        (getattr(row, "deepseek_api_key", None) or "").strip()
         and whatsapp_cloud_ready(row)
     )
+
+
+def conversation_bot_allowed(row: StoreSettings | None, conversation) -> bool:
+    """True when this chat should receive an automatic reply."""
+    if not whatsapp_bot_ready(row) or conversation is None:
+        return False
+    if getattr(row, "whatsapp_bot_enabled", False):
+        return bool(getattr(conversation, "bot_enabled", True))
+    return bool(getattr(conversation, "bot_solo_enabled", False))
 
 
 class ProductCatalogMcpService(BaseService):

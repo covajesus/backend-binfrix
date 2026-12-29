@@ -17,6 +17,7 @@ from app.services.deepseek_client import DeepSeekClient
 from app.services.deepseek_expense_service import DeepSeekExpenseService
 from app.services.product_catalog_mcp_service import (
     ProductCatalogMcpService,
+    conversation_bot_allowed,
     whatsapp_bot_ready,
 )
 from app.services.whatsapp_bot_config_service import WhatsAppBotConfigService
@@ -123,7 +124,7 @@ class WhatsAppBotService(BaseService):
         )
         if conversation is None:
             return False
-        if not bool(getattr(conversation, "bot_enabled", True)):
+        if not conversation_bot_allowed(row, conversation):
             return False
         inbound = self._latest_inbound(conversation.id)
         if inbound is None:

@@ -40,6 +40,14 @@ def ensure_whatsapp_columns() -> list[str]:
                 "ADD COLUMN bot_enabled BOOLEAN NOT NULL DEFAULT 1",
             )
         )
+    if "bot_solo_enabled" not in cols:
+        statements.append(
+            (
+                "bot_solo_enabled",
+                "ALTER TABLE whatsapp_conversations "
+                "ADD COLUMN bot_solo_enabled BOOLEAN NOT NULL DEFAULT 0",
+            )
+        )
 
     if not statements:
         return []

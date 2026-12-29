@@ -33,14 +33,16 @@ def render_default_prompt(store_name: str) -> str:
 
 
 def is_legacy_prompt(body: str) -> bool:
-    """True when the stored prompt is empty or still the previous hardcoded text."""
-    text = (body or "").strip()
+    """True when the stored prompt is empty or still a previous one-line default."""
+    text = " ".join((body or "").split())
     if not text:
         return True
-    if text.startswith("Eres el asistente de ventas de"):
+    if len(text) > 140:
+        return False
+    if text.startswith("Eres el asistente de ventas de") and text.endswith("en WhatsApp."):
         return True
     return (
         text.startswith("Eres el asistente virtual de")
-        and "sábana" not in text
-        and "talla" not in text
+        and not text.startswith("Eres el asistente virtual de ventas de")
+        and text.endswith("en WhatsApp.")
     )
