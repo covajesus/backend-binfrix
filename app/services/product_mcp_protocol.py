@@ -1,15 +1,21 @@
-"""Minimal MCP JSON-RPC handler for the tenant product catalog."""
+"""Minimal MCP JSON-RPC handler for tenant store tools."""
 
 from __future__ import annotations
 
-from typing import Any
-
-from app.services.product_catalog_mcp_service import ProductCatalogMcpService
+from typing import Any, Protocol
 
 PROTOCOL_VERSION = "2024-11-05"
 
 
-def handle_mcp_request(service: ProductCatalogMcpService, payload: dict[str, Any]) -> dict[str, Any] | None:
+class McpToolService(Protocol):
+    """Any tenant-scoped MCP service that lists and runs tools."""
+
+    def tool_definitions(self) -> list[dict[str, Any]]: ...
+
+    def call_tool(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]: ...
+
+
+def handle_mcp_request(service: McpToolService, payload: dict[str, Any]) -> dict[str, Any] | None:
     """Return a JSON-RPC response, or None for notifications."""
     method = str(payload.get("method") or "")
     request_id = payload.get("id")
@@ -21,7 +27,7 @@ def handle_mcp_request(service: ProductCatalogMcpService, payload: dict[str, Any
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "binfrix-products", "version": "1.0.0"},
+                "serverInfo": {"name": "binfrix-store", "version": "1.1.0"},
             },
         )
     if method == "ping":

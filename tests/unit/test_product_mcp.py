@@ -89,6 +89,22 @@ def test_variable_product_exposes_size_prices(db):
     }
 
 
+def test_product_images_stay_inside_the_current_tenant(db):
+    _seed_store(db, "tenant-a", "comfy", "Edredon Comfy", "COM-1")
+    _seed_store(db, "tenant-b", "otra", "Edredon Otra", "OTR-1")
+    product = db.query(CatalogProduct).filter(CatalogProduct.sku == "COM-1").one()
+    product.images = ["https://cdn.example/comfy.jpg"]
+    other = db.query(CatalogProduct).filter(CatalogProduct.sku == "OTR-1").one()
+    other.images = ["https://cdn.example/otra.jpg"]
+    db.commit()
+
+    result = ProductCatalogMcpService(db, "tenant-a").get_product_images(sku="COM-1")
+    denied = ProductCatalogMcpService(db, "tenant-a").get_product_images(sku="OTR-1")
+
+    assert result["images"] == ["https://cdn.example/comfy.jpg"]
+    assert denied["error"] == "Product not found in this store"
+
+
 def test_get_product_rejects_another_tenant_sku(db):
     _seed_store(db, "tenant-a", "comfy", "Edredon Comfy", "COM-1")
     _seed_store(db, "tenant-b", "otra", "Edredon Otra", "OTR-1")

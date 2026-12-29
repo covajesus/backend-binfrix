@@ -15,7 +15,14 @@ HUMAN_REQUEST_PATTERNS = (
     r"un humano",
 )
 
-CATALOG_TOOL_NAMES = frozenset({"search_products", "get_product", "list_categories"})
+CATALOG_TOOL_NAMES = frozenset(
+    {"search_products", "get_product", "list_categories", "get_product_images", "send_product_images"}
+)
+
+SALES_FLOW_INSTRUCTIONS = """
+Si el cliente pide fotos, imágenes o quiere ver un producto, busca ese producto y llama a send_product_images. No digas que enviaste una foto si la herramienta no la envió.
+Cuando el cliente quiera comprar, cerrar un pedido o pagar, llama a list_payment_methods y pregunta con qué medio de pago quiere pagar. Ofrece únicamente los medios que esa herramienta devuelva como habilitados en esta tienda. No inventes medios de pago, cuentas ni pasarelas.
+""".strip()
 
 
 def normalize_text(value: str) -> str:

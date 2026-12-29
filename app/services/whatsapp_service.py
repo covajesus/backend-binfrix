@@ -269,6 +269,35 @@ class WhatsAppService(BaseService):
         )
         self.commit()
 
+    def reply_image_as_bot(self, conversation_id: str, image_url: str, caption: str = "") -> None:
+        """Send a product image and store it as a bot message."""
+        settings_row = self._require_ready()
+        conversation = self.repo.get_conversation(conversation_id)
+        if conversation is None:
+            raise NotFoundError("Conversación no encontrada")
+        link = (image_url or "").strip()
+        if not link.startswith("https://"):
+            raise AppError("La imagen del producto no tiene una URL pública")
+        text = (caption or "").strip()[:1024]
+        wa_id = self._send_image(settings_row, conversation.phone, link, text)
+        now = datetime.now(timezone.utc)
+        conversation.last_message = text or "[Imagen]"
+        conversation.last_message_at = now
+        self.db.add(
+            WhatsAppMessage(
+                tenant_id=self.tenant_id,
+                conversation_id=conversation.id,
+                wa_message_id=wa_id,
+                direction="outbound",
+                sender="bot",
+                body=text or "[Imagen]",
+                message_type="image",
+                media_url=link[:1024],
+                created_at=now,
+            )
+        )
+        self.commit()
+
     def ingest_webhook(self, payload: dict[str, Any]) -> list[str]:
         """Store inbound customer messages. Returns conversation ids that received a new message."""
         row = self.repo.settings_row()
@@ -338,6 +367,47 @@ class WhatsAppService(BaseService):
         if response.status_code >= 400:
             raise AppError(
                 f"WhatsApp rechazó el envío ({response.status_code})",
+                502,
+            )
+        data = response.json() if response.content else {}
+        messages = data.get("messages") or []
+        if messages and isinstance(messages[0], dict):
+            wa_id = str(messages[0].get("id") or "").strip()
+            if wa_id:
+                return wa_id
+        return f"local-{uuid.uuid4()}"
+
+    def _send_image(self, row: StoreSettings, phone: str, image_url: str, caption: str) -> str:
+        digits = digits_only(phone)
+        if not digits:
+            raise AppError("Teléfono inválido")
+        phone_id = (row.whatsapp_phone_number_id or "").strip()
+        token = (row.whatsapp_meta_access_token or "").strip()
+        url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_id}/messages"
+        image: dict[str, str] = {"link": image_url}
+        if caption:
+            image["caption"] = caption
+        payload = {
+            "messaging_product": "whatsapp",
+            "to": digits,
+            "type": "image",
+            "image": image,
+        }
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                response = client.post(
+                    url,
+                    json=payload,
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        "Content-Type": "application/json",
+                    },
+                )
+        except httpx.HTTPError as exc:
+            raise AppError("No se pudo conectar con WhatsApp Cloud API", 502) from exc
+        if response.status_code >= 400:
+            raise AppError(
+                f"WhatsApp rechazó el envío de la imagen ({response.status_code})",
                 502,
             )
         data = response.json() if response.content else {}

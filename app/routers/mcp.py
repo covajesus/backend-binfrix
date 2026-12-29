@@ -1,4 +1,4 @@
-"""Tenant product-catalog MCP endpoint."""
+"""Tenant store MCP endpoint for catalog products and payment methods."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from app.core.exceptions import AppError
 from app.db.session import get_db
 from app.models.store_settings import StoreSettings
 from app.models.user import User
-from app.services.product_catalog_mcp_service import ProductCatalogMcpService
 from app.services.product_mcp_protocol import handle_mcp_request
+from app.services.store_mcp_service import StoreMcpService
 
 router = APIRouter(prefix="/mcp", tags=["mcp"])
 bearer = HTTPBearer(auto_error=False)
@@ -75,7 +75,7 @@ async def mcp_endpoint(
             status_code=400,
             content={"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}},
         )
-    service = ProductCatalogMcpService(db, tenant_id)
+    service = StoreMcpService(db, tenant_id)
     response = handle_mcp_request(service, payload)
     if response is None:
         return Response(status_code=202)

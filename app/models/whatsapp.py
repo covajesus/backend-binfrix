@@ -60,5 +60,6 @@ class WhatsAppMessage(Base):
     sender: Mapped[str] = mapped_column(String(16), default="customer")
     body: Mapped[str] = mapped_column(Text, default="")
     message_type: Mapped[str] = mapped_column(String(32), default="text")
+    media_url: Mapped[str] = mapped_column(String(1024), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     conversation: Mapped[WhatsAppConversation] = relationship(back_populates="messages")

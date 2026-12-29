@@ -16,14 +16,15 @@ from app.services.base import BaseService
 from app.services.deepseek_client import DeepSeekClient
 from app.services.deepseek_expense_service import DeepSeekExpenseService
 from app.services.product_catalog_mcp_service import (
-    ProductCatalogMcpService,
     conversation_bot_allowed,
     whatsapp_bot_ready,
 )
+from app.services.store_mcp_service import StoreMcpService
 from app.services.whatsapp_bot_config_service import WhatsAppBotConfigService
 from app.services.whatsapp_service import WhatsAppService
 from app.utils.whatsapp_bot import (
     CATALOG_TOOL_NAMES,
+    SALES_FLOW_INSTRUCTIONS,
     audio_reply_text,
     catalog_lookup_reply,
     human_request_reply,
@@ -36,7 +37,8 @@ from app.utils.whatsapp_bot import (
 logger = logging.getLogger("binfrix")
 
 HISTORY_LIMIT = 12
-MAX_TOOL_ROUNDS = 4
+MAX_TOOL_ROUNDS = 6
+MAX_IMAGES_PER_REPLY = 3
 FALLBACK_REPLY = unknown_reply()
 HANDOFF_UNKNOWN = "unknown"
 HANDOFF_HUMAN = "human_requested"
@@ -55,6 +57,25 @@ FAQ_SEARCH_TOOL: dict[str, Any] = {
                 }
             },
             "required": ["query"],
+        },
+    },
+}
+
+SEND_PRODUCT_IMAGES_TOOL: dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "send_product_images",
+        "description": (
+            "Send this store product photos to the customer on WhatsApp. "
+            "Call it when the customer asks to see a product."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "product_id": {"type": "string", "description": "Product id."},
+                "sku": {"type": "string", "description": "Product SKU."},
+                "color": {"type": "string", "description": "Optional color to prefer."},
+            },
         },
     },
 }
@@ -88,7 +109,8 @@ class WhatsAppBotService(BaseService):
     def __init__(self, db: Session, tenant_id: str):
         super().__init__(db)
         self.tenant_id = tenant_id
-        self.catalog = ProductCatalogMcpService(db, tenant_id)
+        self.store_tools = StoreMcpService(db, tenant_id)
+        self.catalog = self.store_tools.catalog
         self.config = WhatsAppBotConfigService(db, tenant_id)
         self.inbox = WhatsAppService(db, tenant_id)
         self._pending_handoff = ""
@@ -173,7 +195,12 @@ class WhatsAppBotService(BaseService):
             {"role": "system", "content": self._system_prompt()},
             *history,
         ]
-        tools = [*self.catalog.deepseek_tools(), FAQ_SEARCH_TOOL, HUMAN_ASSISTANCE_TOOL]
+        tools = [
+            *self.store_tools.deepseek_tools(),
+            SEND_PRODUCT_IMAGES_TOOL,
+            FAQ_SEARCH_TOOL,
+            HUMAN_ASSISTANCE_TOOL,
+        ]
         try:
             for _ in range(MAX_TOOL_ROUNDS):
                 message = client.complete(messages, tools)
@@ -232,15 +259,48 @@ class WhatsAppBotService(BaseService):
                 reason = HANDOFF_UNKNOWN
             self._pending_handoff = reason
             result: dict[str, Any] = {"ok": True, "handoff": reason}
+        elif name == "send_product_images":
+            self._announce_catalog_lookup(conversation_id)
+            result = self._send_product_images(conversation_id, arguments)
         else:
             if name in CATALOG_TOOL_NAMES:
                 self._announce_catalog_lookup(conversation_id)
-            result = self.catalog.call_tool(name, arguments)
+            result = self.store_tools.call_tool(name, arguments)
         return {
             "role": "tool",
             "tool_call_id": str(call.get("id") or ""),
             "content": json.dumps(result, ensure_ascii=False),
         }
+
+    def _send_product_images(self, conversation_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Send up to three public product photos on WhatsApp."""
+        found = self.catalog.get_product_images(
+            product_id=str(arguments.get("product_id") or ""),
+            sku=str(arguments.get("sku") or ""),
+            color=str(arguments.get("color") or ""),
+        )
+        if "error" in found:
+            return found
+        images = [str(url) for url in (found.get("images") or []) if str(url).startswith("https://")]
+        if not images:
+            return {"error": "This product has no public images", "sent": 0}
+        sent = 0
+        title = str(found.get("title") or "").strip()
+        for index, url in enumerate(images[:MAX_IMAGES_PER_REPLY]):
+            caption = title if index == 0 else ""
+            try:
+                self.inbox.reply_image_as_bot(conversation_id, url, caption)
+                sent += 1
+            except Exception:
+                logger.exception(
+                    "WhatsApp product image failed tenant=%s conversation=%s",
+                    self.tenant_id,
+                    conversation_id,
+                )
+                break
+        if sent == 0:
+            return {"error": "Could not send product images", "sent": 0}
+        return {"ok": True, "title": title, "sent": sent}
 
     def _announce_catalog_lookup(self, conversation_id: str) -> None:
         """Tell the customer, once, that the catalog is being checked."""
@@ -310,9 +370,10 @@ class WhatsAppBotService(BaseService):
     def _system_prompt(self) -> str:
         prompt = self.config.prompt_text()
         faqs = self.config.faq_context()
+        parts = [prompt, SALES_FLOW_INSTRUCTIONS]
         if faqs:
-            return f"{prompt}\n\n{faqs}"
-        return prompt
+            parts.append(faqs)
+        return "\n\n".join(parts)
 
     def _store_name(self) -> str:
         tenant = self.db.get(Tenant, self.tenant_id)

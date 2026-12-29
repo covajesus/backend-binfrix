@@ -25,6 +25,7 @@ class WhatsAppMessageOut(BaseModel):
     sender: str
     body: str
     message_type: str = "text"
+    media_url: str = ""
     created_at: datetime | None = None
 
     model_config = {"from_attributes": True}

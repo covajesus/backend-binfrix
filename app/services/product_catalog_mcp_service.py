@@ -14,6 +14,7 @@ from app.services.base import BaseService
 
 SEARCH_LIMIT = 8
 DESCRIPTION_LIMIT = 400
+IMAGE_LIMIT = 6
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
@@ -48,6 +49,21 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "name": "list_categories",
         "description": "List categories that currently have active products in this store.",
         "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_product_images",
+        "description": (
+            "Return public image URLs for one active product in this store. "
+            "Use this when the customer asks to see photos."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "product_id": {"type": "string", "description": "Product id."},
+                "sku": {"type": "string", "description": "Product SKU."},
+                "color": {"type": "string", "description": "Optional color to prefer."},
+            },
+        },
     },
 ]
 
@@ -116,6 +132,12 @@ class ProductCatalogMcpService(BaseService):
             )
         if name == "list_categories":
             return self.list_categories()
+        if name == "get_product_images":
+            return self.get_product_images(
+                product_id=str(args.get("product_id") or ""),
+                sku=str(args.get("sku") or ""),
+                color=str(args.get("color") or ""),
+            )
         return {"error": f"Unknown tool: {name}"}
 
     def search_products(self, query: str) -> dict[str, Any]:
@@ -140,6 +162,12 @@ class ProductCatalogMcpService(BaseService):
         }
 
     def get_product(self, product_id: str = "", sku: str = "") -> dict[str, Any]:
+        found = self._find_product(product_id, sku)
+        if "error" in found:
+            return found
+        return {"product": self._detail(found["product"])}
+
+    def _find_product(self, product_id: str = "", sku: str = "") -> dict[str, Any]:
         product_id = (product_id or "").strip()
         sku = (sku or "").strip()
         if not product_id and not sku:
@@ -152,7 +180,23 @@ class ProductCatalogMcpService(BaseService):
         product = query.first()
         if product is None:
             return {"error": "Product not found in this store"}
-        return {"product": self._detail(product)}
+        return {"product": product}
+
+    def get_product_images(self, product_id: str = "", sku: str = "", color: str = "") -> dict[str, Any]:
+        """Return public HTTPS image URLs for one product in this tenant."""
+        found = self._find_product(product_id, sku)
+        if "error" in found:
+            return found
+        product = found["product"]
+        images = self._image_urls(product, color)
+        return {
+            "id": product.id,
+            "sku": product.sku,
+            "title": product.title,
+            "color": (color or "").strip(),
+            "count": len(images),
+            "images": images,
+        }
 
     def list_categories(self) -> dict[str, Any]:
         rows = (
@@ -214,6 +258,7 @@ class ProductCatalogMcpService(BaseService):
             "compare_at_price": int(product.compare_at_price or 0) or None,
             "stock": int(product.stock or 0),
             "url": f"{store_url}/product/{product.id}" if store_url else "",
+            "has_images": bool(self._image_urls(product)),
         }
         if variants:
             payload["sizes"] = sorted({item["size"] for item in variants if item.get("size")})
@@ -223,7 +268,48 @@ class ProductCatalogMcpService(BaseService):
     def _detail(self, product: CatalogProduct) -> dict[str, Any]:
         detail = self._summary(product)
         detail["description"] = (product.description or "")[:DESCRIPTION_LIMIT]
+        detail["images"] = self._image_urls(product)
         return detail
+
+    def _image_urls(self, product: CatalogProduct, color: str = "") -> list[str]:
+        urls: list[str] = []
+        wanted = (color or "").strip().lower()
+        color_images = product.color_images if isinstance(product.color_images, dict) else {}
+        if wanted:
+            for key, values in color_images.items():
+                if str(key).strip().lower() == wanted:
+                    urls.extend(self._as_urls(values))
+        gallery = product.images if isinstance(product.images, list) else []
+        urls.extend(self._as_urls(gallery))
+        if not wanted:
+            for values in color_images.values():
+                urls.extend(self._as_urls(values))
+        unique: list[str] = []
+        for url in urls:
+            public = self._public_https_url(url)
+            if public and public not in unique:
+                unique.append(public)
+            if len(unique) >= IMAGE_LIMIT:
+                break
+        return unique
+
+    def _as_urls(self, values: object) -> list[str]:
+        if isinstance(values, str):
+            text = values.strip()
+            return [text] if text else []
+        if isinstance(values, list):
+            return [str(item).strip() for item in values if str(item or "").strip()]
+        return []
+
+    def _public_https_url(self, url: str) -> str:
+        text = (url or "").strip()
+        if text.startswith("https://"):
+            return text
+        if text.startswith("/"):
+            base = get_settings().api_public_url.rstrip("/")
+            if base.startswith("https://"):
+                return f"{base}{text}"
+        return ""
 
     def _variant_rows(self, product: CatalogProduct) -> list[dict[str, Any]]:
         variants = product.variants if isinstance(product.variants, list) else []

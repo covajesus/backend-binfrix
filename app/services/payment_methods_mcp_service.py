@@ -1,0 +1,119 @@
+"""Tenant-scoped payment method tools for the WhatsApp bot and MCP clients."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.models.store_settings import StoreSettings
+from app.payments.catalog import merge_payment_methods
+from app.services.base import BaseService
+
+PAYMENT_TOOL_NAMES = frozenset({"list_payment_methods"})
+
+METHOD_LABELS = {
+    "webpay": "Webpay / Transbank",
+    "transfer": "Transferencia bancaria",
+    "pago_movil": "Pago móvil",
+    "zelle": "Zelle",
+    "binance": "Binance Pay",
+    "payu": "PayU",
+    "wompi": "Wompi",
+}
+
+TOOL_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "name": "list_payment_methods",
+        "description": (
+            "List payment methods enabled for this store. "
+            "Use it during checkout and offer only the methods it returns."
+        ),
+        "inputSchema": {"type": "object", "properties": {}},
+    }
+]
+
+
+class PaymentMethodsMcpService(BaseService):
+    """Reads enabled checkout methods for one tenant. Secrets are never returned."""
+
+    def __init__(self, db: Session, tenant_id: str):
+        super().__init__(db)
+        self.tenant_id = tenant_id
+
+    def tool_definitions(self) -> list[dict[str, Any]]:
+        return TOOL_DEFINITIONS
+
+    def deepseek_tools(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool["name"],
+                    "description": tool["description"],
+                    "parameters": tool["inputSchema"],
+                },
+            }
+            for tool in TOOL_DEFINITIONS
+        ]
+
+    def call_tool(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
+        if name == "list_payment_methods":
+            return self.list_payment_methods()
+        return {"error": f"Unknown tool: {name}"}
+
+    def list_payment_methods(self) -> dict[str, Any]:
+        """Return enabled methods for the store payment country, without secrets."""
+        row = self._settings()
+        if row is None:
+            return {"error": "Store settings not found"}
+        country = (row.payment_country or "CL").strip().upper() or "CL"
+        methods = merge_payment_methods(row.payment_methods)
+        bucket = methods.get(country) if isinstance(methods.get(country), dict) else {}
+        enabled: list[dict[str, Any]] = []
+        for method_id, config in bucket.items():
+            if not isinstance(config, dict) or not config.get("enabled"):
+                continue
+            enabled.append(self._public_method(method_id, config, row))
+        return {
+            "tenant_scoped": True,
+            "payment_country": country,
+            "count": len(enabled),
+            "methods": enabled,
+            "checkout_url": self._checkout_url(row),
+        }
+
+    def _public_method(self, method_id: str, config: dict[str, Any], row: StoreSettings) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "id": method_id,
+            "label": METHOD_LABELS.get(method_id, method_id),
+            "environment": str(config.get("environment") or "sandbox"),
+        }
+        if method_id == "pago_movil":
+            payload["bank"] = str(config.get("bank") or "")
+            payload["rif"] = str(config.get("rif") or "")
+            payload["phone"] = str(config.get("phone") or "")
+            payload["mode"] = str(config.get("mode") or "manual")
+        elif method_id == "zelle":
+            payload["holder_name"] = str(config.get("holder_name") or "")
+            payload["email"] = str(config.get("email") or "")
+            payload["phone"] = str(config.get("phone") or "")
+        elif method_id == "binance":
+            payload["currency"] = str(config.get("currency") or "USDT")
+        elif method_id in {"webpay", "payu", "wompi"}:
+            payload["checkout_url"] = self._checkout_url(row)
+        elif method_id == "transfer":
+            payload["checkout_url"] = self._checkout_url(row)
+            payload["note"] = "El pedido queda pendiente hasta confirmar la transferencia."
+        return payload
+
+    def _settings(self) -> StoreSettings | None:
+        return (
+            self.db.query(StoreSettings)
+            .filter(StoreSettings.tenant_id == self.tenant_id)
+            .first()
+        )
+
+    def _checkout_url(self, row: StoreSettings) -> str:
+        store_url = (row.store_url or "").strip().rstrip("/")
+        return f"{store_url}/checkout" if store_url else ""

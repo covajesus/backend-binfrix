@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401
 from app.db.base import Base
+from app.models.catalog import CatalogProduct
 from app.models.store_settings import StoreSettings
 from app.models.tenant import Tenant
 from app.models.whatsapp import WhatsAppConversation, WhatsAppMessage
@@ -244,3 +245,77 @@ def test_bot_flags_unknown_when_deepseek_fails(db, monkeypatch):
     assert replied == 1
     assert flagged == ["unknown"]
     assert "ayuda" in sent[0].lower() or "persona" in sent[0].lower()
+
+
+def test_bot_prompt_asks_for_images_and_payment_methods(db):
+    conversation_id = _seed_bot_conversation(db, body="Hola")
+    prompt = WhatsAppBotService(db, "tenant-a")._system_prompt()
+    assert conversation_id
+    assert "send_product_images" in prompt
+    assert "list_payment_methods" in prompt
+
+
+def test_bot_sends_product_images_when_the_customer_asks(db, monkeypatch):
+    conversation_id = _seed_bot_conversation(db, body="Me mandas la foto del edredón?")
+    db.add(
+        CatalogProduct(
+            tenant_id="tenant-a",
+            sku="COM-1",
+            title="Edredon Comfy",
+            description="Edredon",
+            category="Ropa",
+            status="active",
+            price=1395,
+            stock=4,
+            images=["https://cdn.example/comfy.jpg"],
+        )
+    )
+    db.commit()
+    sent_text: list[str] = []
+    sent_images: list[str] = []
+    calls = {"n": 0}
+
+    def fake_reply(self, conv_id, text):
+        sent_text.append(text)
+
+    def fake_image(self, conv_id, image_url, caption=""):
+        sent_images.append(image_url)
+
+    def fake_complete(self, messages, tools=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            tool_names = [tool["function"]["name"] for tool in tools]
+            assert "send_product_images" in tool_names
+            assert "list_payment_methods" in tool_names
+            return {
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "call-img",
+                        "function": {
+                            "name": "send_product_images",
+                            "arguments": '{"sku": "COM-1"}',
+                        },
+                    }
+                ],
+            }
+        return {"content": "Te envié la foto del edredón."}
+
+    monkeypatch.setattr(
+        "app.services.whatsapp_service.WhatsAppService.reply_as_bot",
+        fake_reply,
+    )
+    monkeypatch.setattr(
+        "app.services.whatsapp_service.WhatsAppService.reply_image_as_bot",
+        fake_image,
+    )
+    monkeypatch.setattr(
+        "app.services.deepseek_client.DeepSeekClient.complete",
+        fake_complete,
+    )
+
+    replied = WhatsAppBotService(db, "tenant-a").reply_to_conversations([conversation_id])
+
+    assert replied == 1
+    assert sent_images == ["https://cdn.example/comfy.jpg"]
+    assert any("foto del edredón" in text.lower() for text in sent_text)
