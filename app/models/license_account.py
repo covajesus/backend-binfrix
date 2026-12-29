@@ -43,7 +43,7 @@ class LicensePaymentProof(Base):
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), index=True)
     purpose: Mapped[str] = mapped_column(String(32), default="renewal")
     amount: Mapped[int] = mapped_column(Integer, default=0)
-    currency: Mapped[str] = mapped_column(String(5), default="CLP")
+    currency: Mapped[str] = mapped_column(String(5), default="USD")
     file_url: Mapped[str] = mapped_column(String(1024), default="")
     status: Mapped[str] = mapped_column(String(20), default="pending")
     notes: Mapped[str] = mapped_column(Text, default="")

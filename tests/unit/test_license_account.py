@@ -74,6 +74,9 @@ def test_expired_license_closes_store_and_locks_after_grace():
     assert locked.admin_locked is True
     assert locked.debt_amount == 1500
     assert locked.licenses[0].monthly_amount == 1500
+    assert locked.currency == "USD"
+    assert locked.debt_label == "US$ 1,500"
+    assert locked.licenses[0].monthly_amount_label == "US$ 1,500"
 
     try:
         StoreService(db).get_store_info("comfy")

@@ -10,6 +10,8 @@ def thousands_separator(*, locale: str = "", currency: str = "", symbol: str = "
     mark = (symbol or "").strip()
     if code == "HNL" or loc.startswith("es-hn") or mark == "L":
         return ","
+    if code == "USD" or mark in {"US$", "USD"}:
+        return ","
     return "."
 
 

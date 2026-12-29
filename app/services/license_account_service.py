@@ -39,10 +39,13 @@ PURPOSE_DEACTIVATION = "deactivation"
 STATUS_PENDING = "pending"
 STATUS_APPROVED = "approved"
 STATUS_REJECTED = "rejected"
+LICENSE_CURRENCY = "USD"
 
 
 def _currency_symbol(currency: str) -> str:
     code = (currency or "").strip().upper()
+    if code == "USD":
+        return "US$"
     if code == "HNL":
         return "L"
     if code == "CLP":
@@ -233,15 +236,7 @@ class LicenseAccountService(BaseService):
 
     def _account_out(self, tenant: Tenant) -> LicenseAccountOut:
         licenses = self._licenses(tenant.id)
-        settings = (
-            self.db.query(StoreSettings)
-            .filter(StoreSettings.tenant_id == tenant.id)
-            .first()
-        )
-        currency = (
-            (getattr(settings, "google_shopping_currency", None) or "CLP").strip().upper()
-            or "CLP"
-        )
+        currency = LICENSE_CURRENCY
         symbol = _currency_symbol(currency)
         account = self._account_row(tenant.id, create=False)
         deactivation_status = account.deactivation_status if account else "none"
