@@ -5,7 +5,14 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
-ALLOWED_REVIEW_STATUSES = ("pending", "approved", "rejected")
+REVIEW_STATUS_PENDING = 0
+REVIEW_STATUS_APPROVED = 1
+REVIEW_STATUS_REJECTED = 2
+ALLOWED_REVIEW_STATUSES = (
+    REVIEW_STATUS_PENDING,
+    REVIEW_STATUS_APPROVED,
+    REVIEW_STATUS_REJECTED,
+)
 
 
 class ProductReviewCreate(BaseModel):
@@ -21,7 +28,7 @@ class ProductReviewOut(BaseModel):
     comment: str
     created_at: datetime
     is_demo: bool = False
-    status: str = "approved"
+    status_id: int = 1
 
     model_config = {"from_attributes": True}
 
@@ -50,7 +57,7 @@ class ProductReviewAdminOut(BaseModel):
     author_name: str
     rating: int
     comment: str
-    status: str
+    status_id: int
     is_visible: bool
     is_demo: bool
     testing_status_id: int = 0
@@ -60,5 +67,5 @@ class ProductReviewAdminOut(BaseModel):
 class ProductReviewVisibilityUpdate(BaseModel):
     """Admin-only visibility and moderation patch. Review text is not accepted."""
 
-    status: str | None = None
+    status_id: int | None = None
     is_visible: bool | None = None

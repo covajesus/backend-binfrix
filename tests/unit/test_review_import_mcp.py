@@ -68,7 +68,7 @@ def test_import_keeps_existing_reviews_and_skips_duplicates(db):
         customer_name="Ana Lopez",
         rating=4,
         comment="Texto original",
-        status="approved",
+        status_id=1,
         is_visible=True,
     )
     db.add(existing)

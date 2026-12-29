@@ -78,7 +78,7 @@ def test_new_authentic_review_stays_hidden_until_approved(db):
         customer,
         ProductReviewCreate(rating=5, comment="Muy suave."),
     )
-    assert created.status == "pending"
+    assert created.status_id == 0
     stored = db.query(ProductReview).filter(ProductReview.id == created.id).one()
     assert stored.testing_status_id == 0
     assert not hasattr(stored, "customer_id") or getattr(stored, "customer_id", None) is None
@@ -88,7 +88,7 @@ def test_new_authentic_review_stays_hidden_until_approved(db):
 
     service.update_visibility(
         created.id,
-        ProductReviewVisibilityUpdate(status="approved", is_visible=True),
+        ProductReviewVisibilityUpdate(status_id=1, is_visible=True),
     )
     public = service.list_reviews(tenant.slug, product.id)
     assert len(public.reviews) == 1
@@ -148,7 +148,7 @@ def test_visibility_patch_does_not_change_authentic_comment(db):
         customer_name="Ana Lopez",
         rating=4,
         comment="Texto original",
-        status="approved",
+        status_id=1,
         is_visible=True,
     )
     db.add(review)

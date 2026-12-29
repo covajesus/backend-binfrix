@@ -49,19 +49,55 @@ def _drop_product_review_examples() -> bool:
     return True
 
 
+def _replace_review_status_with_status_id() -> list[str]:
+    """Store review moderation as status_id: 0 pending, 1 approved, 2 rejected."""
+    inspector = inspect(engine)
+    if "product_reviews" not in inspector.get_table_names():
+        return []
+    cols = {column["name"] for column in inspector.get_columns("product_reviews")}
+    changed: list[str] = []
+    if "status_id" not in cols:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "ALTER TABLE product_reviews "
+                    "ADD COLUMN status_id TINYINT NOT NULL DEFAULT 0"
+                )
+            )
+        changed.append("product_reviews.status_id")
+        cols.add("status_id")
+    if "status" in cols and "status_id" in cols:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    UPDATE product_reviews
+                    SET status_id = CASE
+                        WHEN status = 'approved' OR status = '1' THEN 1
+                        WHEN status = 'rejected' OR status = '2' THEN 2
+                        ELSE 0
+                    END
+                    """
+                )
+            )
+            conn.execute(text("ALTER TABLE product_reviews DROP COLUMN status"))
+        changed.append("product_reviews.status.dropped")
+    return changed
+
+
 def ensure_product_review_columns() -> list[str]:
     """ALTER existing review tables. Existing rows keep their stored text and ratings."""
     added = _add_missing_columns(
         "product_reviews",
         {
-            # Historical rows were already public, so the column default keeps them approved.
-            "status": "ALTER TABLE product_reviews ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'approved'",
             "is_visible": "ALTER TABLE product_reviews ADD COLUMN is_visible TINYINT(1) NOT NULL DEFAULT 1",
             "testing_status_id": (
                 "ALTER TABLE product_reviews ADD COLUMN testing_status_id TINYINT(1) NOT NULL DEFAULT 0"
             ),
+            "status_id": "ALTER TABLE product_reviews ADD COLUMN status_id TINYINT NOT NULL DEFAULT 0",
         },
     )
+    added.extend(_replace_review_status_with_status_id())
     added.extend(
         _add_missing_columns(
             "imported_product_reviews",

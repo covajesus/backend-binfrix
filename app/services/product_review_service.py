@@ -14,6 +14,8 @@ from app.models.product_review import ImportedProductReview, ProductReview
 from app.models.tenant import Tenant
 from app.schemas.product_review import (
     ALLOWED_REVIEW_STATUSES,
+    REVIEW_STATUS_APPROVED,
+    REVIEW_STATUS_PENDING,
     ProductReviewAdminOut,
     ProductReviewCreate,
     ProductReviewOut,
@@ -22,7 +24,7 @@ from app.schemas.product_review import (
     ProductReviewsResponse,
 )
 
-PUBLIC_REVIEW_STATUS = "approved"
+PUBLIC_REVIEW_STATUS = REVIEW_STATUS_APPROVED
 
 
 class ProductReviewRepository:
@@ -45,7 +47,7 @@ class ProductReviewRepository:
             )
             .filter(
                 ProductReview.tenant_id == tenant_id,
-                ProductReview.status == PUBLIC_REVIEW_STATUS,
+                ProductReview.status_id == PUBLIC_REVIEW_STATUS,
                 ProductReview.is_visible.is_(True),
                 ProductReview.testing_status_id == 0,
             )
@@ -85,7 +87,7 @@ class ProductReviewRepository:
             .filter(
                 ProductReview.tenant_id == tenant_id,
                 ProductReview.product_id == product_id,
-                ProductReview.status == PUBLIC_REVIEW_STATUS,
+                ProductReview.status_id == PUBLIC_REVIEW_STATUS,
                 ProductReview.is_visible.is_(True),
                 ProductReview.testing_status_id == 0,
             )
@@ -206,7 +208,7 @@ class ProductReviewRepository:
             ),
             rating=rating,
             comment=comment.strip(),
-            status="pending",
+            status_id=REVIEW_STATUS_PENDING,
             is_visible=False,
             testing_status_id=0,
         )
@@ -229,7 +231,7 @@ def _authentic_out(review: ProductReview) -> ProductReviewOut:
         comment=review.comment,
         created_at=review.created_at,
         is_demo=testing,
-        status="test" if testing else review.status,
+        status_id=int(review.status_id or 0),
     )
 
 
@@ -242,7 +244,7 @@ def _imported_out(review: ImportedProductReview) -> ProductReviewOut:
         comment=review.comment,
         created_at=review.created_at,
         is_demo=False,
-        status="imported",
+        status_id=REVIEW_STATUS_APPROVED,
     )
 
 
@@ -329,7 +331,7 @@ class ProductReviewService:
                     author_name=review.customer_name,
                     rating=review.rating,
                     comment=review.comment,
-                    status="test" if testing else review.status,
+                    status_id=int(review.status_id or 0),
                     is_visible=bool(review.is_visible),
                     is_demo=testing,
                     testing_status_id=1 if testing else 0,
@@ -346,7 +348,7 @@ class ProductReviewService:
                     author_name=review.author_name,
                     rating=review.rating,
                     comment=review.comment,
-                    status="imported",
+                    status_id=REVIEW_STATUS_APPROVED,
                     is_visible=bool(review.is_visible),
                     is_demo=False,
                     testing_status_id=int(review.testing_status_id or 0),
@@ -368,23 +370,23 @@ class ProductReviewService:
         if authentic is not None:
             testing = int(authentic.testing_status_id or 0) == 1
             if testing:
-                if payload.status is not None:
+                if payload.status_id is not None:
                     raise AppError("Las reseñas de prueba solo cambian de visibilidad.")
                 if payload.is_visible is None:
                     raise AppError("Indica si la reseña de prueba debe verse.")
                 authentic.is_visible = bool(payload.is_visible)
             else:
-                if payload.status is not None:
-                    status = payload.status.strip().lower()
-                    if status not in ALLOWED_REVIEW_STATUSES:
+                if payload.status_id is not None:
+                    status_id = int(payload.status_id)
+                    if status_id not in ALLOWED_REVIEW_STATUSES:
                         raise AppError("Estado de reseña no válido")
-                    authentic.status = status
-                    if status != PUBLIC_REVIEW_STATUS:
+                    authentic.status_id = status_id
+                    if status_id != PUBLIC_REVIEW_STATUS:
                         authentic.is_visible = False
                     elif payload.is_visible is None:
                         authentic.is_visible = True
                 if payload.is_visible is not None:
-                    if payload.is_visible and authentic.status != PUBLIC_REVIEW_STATUS:
+                    if payload.is_visible and authentic.status_id != PUBLIC_REVIEW_STATUS:
                         raise AppError("Solo una reseña aprobada puede publicarse.")
                     authentic.is_visible = bool(payload.is_visible)
             self.repo.save()
@@ -398,7 +400,7 @@ class ProductReviewService:
                 author_name=authentic.customer_name,
                 rating=authentic.rating,
                 comment=authentic.comment,
-                status="test" if testing else authentic.status,
+                status_id=int(authentic.status_id or 0),
                 is_visible=bool(authentic.is_visible),
                 is_demo=testing,
                 testing_status_id=1 if testing else 0,
@@ -408,7 +410,7 @@ class ProductReviewService:
         imported = self.repo.get_imported(tenant_id, review_id)
         if imported is None:
             raise NotFoundError("Reseña no encontrada")
-        if payload.status is not None:
+        if payload.status_id is not None:
             raise AppError("Las reseñas importadas solo cambian de visibilidad.")
         if payload.is_visible is None:
             raise AppError("Indica si la reseña importada debe verse.")
@@ -423,7 +425,7 @@ class ProductReviewService:
             author_name=imported.author_name,
             rating=imported.rating,
             comment=imported.comment,
-            status="imported",
+            status_id=REVIEW_STATUS_APPROVED,
             is_visible=bool(imported.is_visible),
             is_demo=False,
             testing_status_id=int(imported.testing_status_id or 0),
@@ -476,7 +478,7 @@ class ProductReviewService:
                 customer_name="Prueba",
                 rating=rating,
                 comment=stored_comment,
-                status="pending",
+                status_id=REVIEW_STATUS_PENDING,
                 is_visible=False,
                 testing_status_id=1,
             )
