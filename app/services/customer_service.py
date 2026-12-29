@@ -46,6 +46,7 @@ class CustomerService(BaseService):
             city=payload.city,
             status=payload.status,
             notes=payload.notes,
+            testing_status_id=0,
             created_at=date.today(),
         )
         self.repo.add(customer)
@@ -69,7 +70,10 @@ class CustomerService(BaseService):
         return self.repo.get_by_email(email)
 
     def import_customers(self, rows: list[dict[str, Any]]) -> dict[str, Any]:
-        """Insert missing store customers. Existing emails stay unchanged."""
+        """Insert missing store customers. Existing emails stay unchanged.
+
+        Real customers use testing_status_id 0. Fake or test customers must use 1.
+        """
         inserted = 0
         skipped_existing = 0
         errors: list[str] = []
@@ -82,6 +86,10 @@ class CustomerService(BaseService):
             email = str(raw.get("email") or "").strip().lower()
             if not first_name or not last_name or not _valid_email(email):
                 errors.append(f"Row {index}: first_name, last_name, and a valid email are required")
+                continue
+            testing_status_id = _parse_testing_status_id(raw.get("testing_status_id"))
+            if testing_status_id is None:
+                errors.append(f"Row {index}: testing_status_id must be 0 or 1")
                 continue
             if self.get_by_email(email) is not None:
                 skipped_existing += 1
@@ -97,6 +105,7 @@ class CustomerService(BaseService):
                     status="active",
                     notes=str(raw.get("notes") or "").strip(),
                     password_hash="",
+                    testing_status_id=testing_status_id,
                     created_at=_parse_created_at(raw.get("created_at")),
                 )
             )
@@ -116,6 +125,18 @@ def _valid_email(email: str) -> bool:
         return False
     local, _, domain = email.partition("@")
     return bool(local) and "." in domain and " " not in email
+
+
+def _parse_testing_status_id(value: Any) -> int | None:
+    if value is None or value == "":
+        return 0
+    try:
+        status_id = int(value)
+    except (TypeError, ValueError):
+        return None
+    if status_id not in {0, 1}:
+        return None
+    return status_id
 
 
 def _parse_created_at(value: Any) -> date:

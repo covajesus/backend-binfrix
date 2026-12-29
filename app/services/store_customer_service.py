@@ -99,6 +99,7 @@ class StoreCustomerService(BaseService):
                 city=payload.city.strip(),
                 status="active",
                 password_hash=password_hash,
+                testing_status_id=0,
                 created_at=today(),
             )
             self.db.add(customer)

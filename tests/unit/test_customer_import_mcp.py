@@ -83,8 +83,37 @@ def test_import_keeps_existing_customers_and_skips_duplicates(db):
     assert existing.phone == "9999"
     stored = db.query(Customer).filter(Customer.email == "carlos@example.com").one()
     assert stored.password_hash == ""
+    assert stored.testing_status_id == 0
     assert stored.created_at == date(2025, 11, 2)
     assert db.query(Customer).count() == 2
+
+
+def test_import_allows_fake_customers_when_testing_status_id_is_1(db):
+    tenant, existing = _store(db)
+    service = ChatGptMcpService(db, tenant.id)
+    loaded = service.call_tool(
+        "import_customers",
+        {
+            "customers": [
+                {
+                    "first_name": "Cliente",
+                    "last_name": "Prueba",
+                    "email": "prueba1@example.com",
+                    "testing_status_id": 1,
+                }
+            ]
+        },
+    )
+    listed = service.call_tool("list_customers", {})
+    stored = db.query(Customer).filter(Customer.email == "prueba1@example.com").one()
+    db.refresh(existing)
+
+    assert loaded["inserted"] == 1
+    assert stored.testing_status_id == 1
+    assert existing.testing_status_id == 0
+    assert any(row["email"] == "prueba1@example.com" and row["testing_status_id"] == 1 for row in listed["customers"])
+    description = next(tool["description"] for tool in service.tool_definitions() if tool["name"] == "import_customers")
+    assert "testing_status_id is 1" in description
 
 
 def test_chatgpt_mcp_lists_customer_tools_and_whatsapp_does_not(db):
@@ -135,5 +164,6 @@ def test_import_rejects_missing_email_and_does_not_return_passwords(db):
     assert rejected["inserted"] == 0
     assert rejected["errors"]
     assert listed["count"] == 1
+    assert listed["customers"][0]["testing_status_id"] == 0
     assert "password_hash" not in listed["customers"][0]
     assert "password" not in listed["customers"][0]

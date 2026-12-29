@@ -35,6 +35,16 @@ def ensure_customer_columns() -> list[str]:
             )
         added.append("shipping_addresses")
 
+    if "testing_status_id" not in cols:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "ALTER TABLE customers "
+                    "ADD COLUMN testing_status_id TINYINT(1) NOT NULL DEFAULT 0"
+                )
+            )
+        added.append("testing_status_id")
+
     if "shipping_addresses" in added or "shipping_addresses" in cols:
         with engine.begin() as conn:
             conn.execute(

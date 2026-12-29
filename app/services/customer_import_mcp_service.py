@@ -1,4 +1,4 @@
-"""MCP tools that list and import real store customers."""
+"""MCP tools that list and import store customers, including labeled test customers."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "name": "list_customers",
         "description": (
             "List customers already registered in this store. "
+            "testing_status_id 1 marks a fake or test customer and 0 marks a real customer. "
             "Use this to check which emails are already loaded."
         ),
         "inputSchema": {"type": "object", "properties": {}},
@@ -27,16 +28,20 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "name": "import_customers",
         "description": (
-            "Bulk-load real store customers from the merchant's records. "
-            "Use this only with names, emails, and phones copied from those records. "
-            "Never invent customers. Existing emails are kept and not rewritten."
+            "Bulk-load store customers. Real customers must use testing_status_id 0 "
+            "and names, emails, and phones copied from the merchant's records. "
+            "Fake or test customers can be loaded when testing_status_id is 1. "
+            "Existing emails are kept and not rewritten."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "customers": {
                     "type": "array",
-                    "description": "Real customers copied from the merchant's records.",
+                    "description": (
+                        "Customers to load. Use testing_status_id 1 for fake or test customers "
+                        "and 0 for real customers."
+                    ),
                     "items": {
                         "type": "object",
                         "properties": {
@@ -46,6 +51,11 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "phone": {"type": "string"},
                             "city": {"type": "string"},
                             "notes": {"type": "string"},
+                            "testing_status_id": {
+                                "type": "integer",
+                                "enum": [0, 1],
+                                "description": "1 marks a fake or test customer. 0 marks a real customer.",
+                            },
                             "created_at": {
                                 "type": "string",
                                 "description": "Original registration date in ISO format.",
@@ -100,6 +110,7 @@ class CustomerImportMcpService(BaseService):
                     "phone": row.phone,
                     "city": row.city,
                     "status": row.status,
+                    "testing_status_id": int(row.testing_status_id or 0),
                     "created_at": row.created_at.isoformat() if row.created_at else "",
                 }
                 for row in rows

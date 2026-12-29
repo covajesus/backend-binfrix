@@ -19,8 +19,9 @@ SERVER_INSTRUCTIONS = (
     "Use read_old_site_page to read the merchant's previous website. "
     "Use import_product_reviews only with real ratings, authors, and comments copied from that site. "
     "Never invent ratings. Never delete or rewrite existing reviews. "
-    "Use import_customers only with real names, emails, and phones from the merchant's records. "
-    "Never invent customers. Never delete or rewrite existing customers."
+    "Use import_customers with testing_status_id 0 only for real names, emails, and phones "
+    "from the merchant's records. Fake or test customers can be loaded with testing_status_id 1. "
+    "Never delete or rewrite existing customers."
 )
 
 

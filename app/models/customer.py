@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Date, DateTime, ForeignKey, String, Text
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
 
@@ -26,4 +26,5 @@ class Customer(Base):
     password_hash: Mapped[str] = mapped_column(String(255), default="")
     shipping_addresses: Mapped[list] = mapped_column(JSON, default=list)
     notes: Mapped[str] = mapped_column(Text, default="")
+    testing_status_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[date] = mapped_column(Date)
