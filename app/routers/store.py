@@ -11,6 +11,7 @@ from app.schemas.catalog import CatalogProductOut
 from app.schemas.product_review import (
     ProductReviewCreate,
     ProductReviewOut,
+    ProductReviewSummaryOut,
     ProductReviewsResponse,
 )
 from app.services.product_review_service import ProductReviewService
@@ -226,6 +227,18 @@ def store_help_page(
 ) -> HelpPageOut:
     try:
         return _service(db).get_help_page(tenant_slug, page_slug)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.get("/{tenant_slug}/review-summaries", response_model=list[ProductReviewSummaryOut])
+def store_review_summaries(
+    tenant_slug: str,
+    db: Session = Depends(get_db),
+) -> list[ProductReviewSummaryOut]:
+    """Average verified-buyer rating for each product that already has reviews."""
+    try:
+        return ProductReviewService(db).list_summaries(tenant_slug)
     except AppError as exc:
         raise_http(exc)
 

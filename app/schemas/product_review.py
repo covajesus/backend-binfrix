@@ -25,3 +25,11 @@ class ProductReviewsResponse(BaseModel):
     reviews: list[ProductReviewOut] = Field(default_factory=list)
     can_review: bool = False
     reason: str = ""
+
+
+class ProductReviewSummaryOut(BaseModel):
+    """Public average rating for one catalog product."""
+
+    product_id: str
+    rating_average: float = 0
+    review_count: int = 0

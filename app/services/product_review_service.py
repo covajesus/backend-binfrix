@@ -1,5 +1,6 @@
 """Repository and service for verified-buyer product reviews."""
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ForbiddenError, NotFoundError
@@ -10,6 +11,7 @@ from app.models.tenant import Tenant
 from app.schemas.product_review import (
     ProductReviewCreate,
     ProductReviewOut,
+    ProductReviewSummaryOut,
     ProductReviewsResponse,
 )
 
@@ -23,6 +25,23 @@ class ProductReviewRepository:
         if tenant is None:
             raise NotFoundError("Tienda no encontrada")
         return tenant
+
+    def summaries_for_tenant(self, tenant_id: str) -> list[tuple[str, float, int]]:
+        """Return product id, average rating, and review count for one tenant."""
+        rows = (
+            self.db.query(
+                ProductReview.product_id,
+                func.avg(ProductReview.rating),
+                func.count(ProductReview.id),
+            )
+            .filter(ProductReview.tenant_id == tenant_id)
+            .group_by(ProductReview.product_id)
+            .all()
+        )
+        return [
+            (str(product_id), round(float(average or 0), 1), int(count or 0))
+            for product_id, average, count in rows
+        ]
 
     def list_for_product(self, tenant_id: str, product_id: str) -> list[ProductReview]:
         return (
@@ -124,3 +143,15 @@ class ProductReviewService:
             comment=payload.comment,
         )
         return ProductReviewOut.model_validate(review)
+
+    def list_summaries(self, tenant_slug: str) -> list[ProductReviewSummaryOut]:
+        """Public rating averages computed only from stored verified-buyer reviews."""
+        tenant = self.repo.get_tenant_by_slug(tenant_slug)
+        return [
+            ProductReviewSummaryOut(
+                product_id=product_id,
+                rating_average=average,
+                review_count=count,
+            )
+            for product_id, average, count in self.repo.summaries_for_tenant(tenant.id)
+        ]
