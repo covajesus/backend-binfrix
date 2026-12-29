@@ -121,6 +121,53 @@ def iter_inbound_messages(payload: dict[str, Any]) -> list[dict[str, str]]:
     return rows
 
 
+def iter_smb_message_echoes(payload: dict[str, Any]) -> list[dict[str, str]]:
+    """Normalize WhatsApp Business app echoes into staff outbound messages."""
+    rows: list[dict[str, str]] = []
+    if not is_whatsapp_webhook(payload):
+        return rows
+
+    for entry in payload.get("entry") or []:
+        if not isinstance(entry, dict):
+            continue
+        for change in entry.get("changes") or []:
+            if not isinstance(change, dict):
+                continue
+            if str(change.get("field") or "") != "smb_message_echoes":
+                continue
+            value = change.get("value") or {}
+            if not isinstance(value, dict):
+                continue
+            display = digits_only(
+                str((value.get("metadata") or {}).get("display_phone_number") or "")
+            )
+            for message in value.get("message_echoes") or []:
+                if not isinstance(message, dict):
+                    continue
+                phone = digits_only(str(message.get("to") or ""))
+                sender = digits_only(str(message.get("from") or ""))
+                if display and phone == display and sender and sender != display:
+                    phone = sender
+                if not phone or (display and phone == display):
+                    continue
+                text = extract_inbound_text(message)
+                message_id = str(message.get("id") or "").strip()
+                if not text or not message_id:
+                    continue
+                msg_type = str(message.get("type") or "text")
+                media = message.get(msg_type) if isinstance(message.get(msg_type), dict) else {}
+                rows.append(
+                    {
+                        "phone": phone,
+                        "text": text,
+                        "message_id": message_id,
+                        "message_type": msg_type,
+                        "media_id": str((media or {}).get("id") or "").strip(),
+                    }
+                )
+    return rows
+
+
 def verify_meta_signature(app_secret: str, body: bytes, header: str) -> bool:
     """Validate X-Hub-Signature-256 when an app secret is configured."""
     secret = (app_secret or "").strip()

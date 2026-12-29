@@ -22,6 +22,7 @@ from app.services.base import BaseService
 from app.utils.whatsapp import (
     digits_only,
     iter_inbound_messages,
+    iter_smb_message_echoes,
     verify_meta_signature,
     webhook_phone_number_id,
 )
@@ -333,7 +334,37 @@ class WhatsAppService(BaseService):
             )
             if conversation.id not in conversation_ids:
                 conversation_ids.append(conversation.id)
-        if conversation_ids:
+        stored_echo = False
+        for item in iter_smb_message_echoes(payload):
+            if self.repo.message_exists(item["message_id"]):
+                continue
+            conversation = self.repo.get_by_phone(item["phone"])
+            if conversation is None:
+                conversation = WhatsAppConversation(
+                    tenant_id=self.tenant_id,
+                    phone=item["phone"],
+                    contact_name="",
+                )
+                self.db.add(conversation)
+                self.db.flush()
+            conversation.last_message = item["text"]
+            conversation.last_message_at = now
+            media_url = self._store_inbound_media(row, item.get("media_id") or "")
+            self.db.add(
+                WhatsAppMessage(
+                    tenant_id=self.tenant_id,
+                    conversation_id=conversation.id,
+                    wa_message_id=item["message_id"],
+                    direction="outbound",
+                    sender="staff",
+                    body=item["text"],
+                    message_type=item.get("message_type") or "text",
+                    media_url=media_url,
+                    created_at=now,
+                )
+            )
+            stored_echo = True
+        if conversation_ids or stored_echo:
             self.commit()
         return conversation_ids
 

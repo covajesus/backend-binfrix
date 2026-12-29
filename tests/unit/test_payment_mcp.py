@@ -74,6 +74,32 @@ def test_list_payment_methods_returns_only_enabled_store_methods(db):
     assert result["checkout_url"] == "https://comfy.example/checkout"
 
 
+def test_honduras_lists_only_transfer(db):
+    _seed_payments(
+        db,
+        "tenant-hn",
+        "comfy-hn",
+        "HN",
+        {
+            "HN": {
+                "transfer": {
+                    "enabled": True,
+                    "environment": "sandbox",
+                    "bank": "BAC",
+                    "account_holder": "Comfy",
+                    "account_number": "998877",
+                },
+            },
+        },
+    )
+
+    result = PaymentMethodsMcpService(db, "tenant-hn").list_payment_methods()
+
+    assert result["payment_country"] == "HN"
+    assert [item["id"] for item in result["methods"]] == ["transfer"]
+    assert result["methods"][0]["account_number"] == "998877"
+
+
 def test_list_payment_methods_omits_secrets_and_other_tenants(db):
     _seed_payments(
         db,

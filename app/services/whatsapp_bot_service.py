@@ -27,11 +27,13 @@ from app.utils.whatsapp_bot import (
     SALES_FLOW_INSTRUCTIONS,
     audio_reply_text,
     catalog_lookup_reply,
+    catalog_website_reply,
     human_request_reply,
     is_audio_message,
     is_payment_proof_message,
     payment_proof_reply,
     payment_unavailable_reply,
+    requests_catalog,
     requests_human,
     unknown_reply,
     with_greeting,
@@ -194,6 +196,15 @@ class WhatsAppBotService(BaseService):
         if requests_human(inbound_text):
             self.inbox.flag_handoff(conversation.id, HANDOFF_HUMAN)
             text = with_greeting(store_name, human_request_reply(), first_reply=first_reply)
+            self.inbox.reply_as_bot(conversation.id, text)
+            return True
+
+        if requests_catalog(inbound_text):
+            text = with_greeting(
+                store_name,
+                catalog_website_reply(getattr(row, "store_url", "") or ""),
+                first_reply=first_reply,
+            )
             self.inbox.reply_as_bot(conversation.id, text)
             return True
 

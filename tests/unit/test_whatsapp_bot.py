@@ -16,8 +16,10 @@ from app.services.whatsapp_bot_service import WhatsAppBotService
 from app.utils.whatsapp_bot import (
     audio_reply_text,
     catalog_lookup_reply,
+    catalog_website_reply,
     greeting_text,
     is_audio_message,
+    requests_catalog,
     requests_human,
     with_greeting,
 )
@@ -70,6 +72,15 @@ def test_catalog_lookup_is_professional():
     assert catalog_lookup_reply().startswith("Estoy revisando")
 
 
+def test_catalog_request_points_to_the_store_website():
+    assert requests_catalog("Catalogo") is True
+    assert requests_catalog("Muéstrame el catálogo") is True
+    assert requests_catalog("Tienen edredón queen?") is False
+    reply = catalog_website_reply("https://comfyhonduras.com/")
+    assert "https://comfyhonduras.com" in reply
+    assert "catálogo" in reply.lower()
+
+
 def _seed_bot_conversation(db, *, body: str, message_type: str = "text") -> str:
     db.add(Tenant(id="tenant-a", name="Comfy", slug="comfy"))
     db.flush()
@@ -82,6 +93,7 @@ def _seed_bot_conversation(db, *, body: str, message_type: str = "text") -> str:
             whatsapp_verify_token="verify",
             whatsapp_bot_enabled=True,
             deepseek_api_key="tenant-key",
+            store_url="https://comfyhonduras.com",
         )
     )
     conversation = WhatsAppConversation(
@@ -166,6 +178,31 @@ def test_bot_flags_human_request_without_calling_deepseek(db, monkeypatch):
     assert replied == 1
     assert flagged == ["human_requested"]
     assert "persona" in sent[0].lower() or "equipo" in sent[0].lower()
+
+
+def test_bot_sends_website_when_customer_asks_for_catalog(db, monkeypatch):
+    conversation_id = _seed_bot_conversation(db, body="Catalogo")
+    sent: list[str] = []
+
+    def fake_reply(self, conv_id, text):
+        sent.append(text)
+
+    def fail_complete(self, messages, tools=None):
+        raise AssertionError("DeepSeek should not list the catalog in chat")
+
+    monkeypatch.setattr(
+        "app.services.whatsapp_service.WhatsAppService.reply_as_bot",
+        fake_reply,
+    )
+    monkeypatch.setattr(
+        "app.services.deepseek_client.DeepSeekClient.complete",
+        fail_complete,
+    )
+
+    replied = WhatsAppBotService(db, "tenant-a").reply_to_conversations([conversation_id])
+
+    assert replied == 1
+    assert "https://comfyhonduras.com" in sent[0]
 
 
 def test_bot_announces_catalog_lookup_before_product_tools(db, monkeypatch):

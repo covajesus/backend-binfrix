@@ -15,6 +15,15 @@ HUMAN_REQUEST_PATTERNS = (
     r"un humano",
 )
 
+CATALOG_REQUEST_PATTERNS = (
+    r"\bcatalogos?\b",
+    r"\bcatalogues?\b",
+    r"\bcatalogs?\b",
+    r"lista de productos",
+    r"todos (?:los |sus |tus )?productos",
+    r"(?:ver|manda|envia|pasa|muestra(?:me)?|mostrar) (?:el |tu |su )?(?:catalogo|catalog)",
+)
+
 CATALOG_TOOL_NAMES = frozenset(
     {
         "search_products",
@@ -38,6 +47,7 @@ Si list_payment_methods no devuelve medios listos, o la transferencia no tiene n
 No inventes medios de pago, cuentas ni pasarelas.
 Escribe cada precio con el símbolo, un espacio y punto de miles: L 800, L 1.000, L 1.395. Usa price_label, shipping_label y total_label.
 Si preguntan por ofertas, rebajas, descuentos o promociones, llama a list_offers y responde con esos productos, el precio actual y el precio regular. No digas que no hay ofertas sin consultar list_offers. No pidas ayuda humana solo porque preguntaron por ofertas.
+Si piden el catálogo, la lista completa o ver todos los productos, no listes el catálogo en el chat. Envía el enlace de la tienda en línea.
 """.strip()
 
 
@@ -69,6 +79,29 @@ def requests_human(text: str) -> bool:
     if not normalized:
         return False
     return any(re.search(pattern, normalized) for pattern in HUMAN_REQUEST_PATTERNS)
+
+
+def requests_catalog(text: str) -> bool:
+    """True when the customer asks for the full catalog instead of one product."""
+    normalized = normalize_text(text)
+    if not normalized:
+        return False
+    return any(re.search(pattern, normalized) for pattern in CATALOG_REQUEST_PATTERNS)
+
+
+def catalog_website_reply(store_url: str) -> str:
+    """Send the customer to the public storefront instead of listing products."""
+    url = (store_url or "").strip().rstrip("/")
+    if not url:
+        return (
+            "Puedes ver todos los productos en la tienda en línea. "
+            "Si buscas algo en particular, dime el nombre y te ayudo."
+        )
+    return (
+        f"Puedes ver el catálogo completo en nuestra tienda: {url}\n"
+        "Ahí encuentras productos, tallas y precios. "
+        "Si buscas algo en particular, escríbeme y te ayudo."
+    )
 
 
 def is_audio_message(message_type: str, body: str) -> bool:

@@ -29,6 +29,30 @@ def _keep_secret(incoming: dict, previous: dict, field: str) -> str:
     return _text(previous.get(field))
 
 
+def _transfer_fields(bucket: dict, raw: dict, default_enabled: bool) -> dict:
+    """Normalize a bank-transfer method bucket."""
+    return {
+        "enabled": _enabled(bucket, "transfer", default_enabled),
+        "environment": _environment(raw.get("environment")),
+        "bank": _text(raw.get("bank")),
+        "account_holder": _text(raw.get("account_holder")),
+        "account_number": _text(raw.get("account_number")),
+        "account_type": _text(raw.get("account_type")),
+        "identity_number": _text(raw.get("identity_number")),
+    }
+
+
+def _copy_transfer_if_empty(target: dict, source: dict) -> dict:
+    """Reuse saved bank details when a new country bucket is still empty."""
+    if _text(target.get("account_number")) or not _text(source.get("account_number")):
+        return target
+    copied = dict(target)
+    for key in ("bank", "account_holder", "account_number", "account_type", "identity_number"):
+        if not _text(copied.get(key)):
+            copied[key] = _text(source.get(key))
+    return copied
+
+
 def default_payment_methods() -> dict:
     return {
         "CL": {
@@ -93,6 +117,17 @@ def default_payment_methods() -> dict:
                 "identity_number": "",
             },
         },
+        "HN": {
+            "transfer": {
+                "enabled": True,
+                "environment": "sandbox",
+                "bank": "",
+                "account_holder": "",
+                "account_number": "",
+                "account_type": "",
+                "identity_number": "",
+            },
+        },
     }
 
 
@@ -116,6 +151,27 @@ def merge_payment_methods(raw: dict | None, previous: dict | None = None) -> dic
     wompi = co.get("wompi") if isinstance(co.get("wompi"), dict) else {}
     prior_wompi = prior_co.get("wompi") if isinstance(prior_co.get("wompi"), dict) else {}
     co_transfer = co.get("transfer") if isinstance(co.get("transfer"), dict) else {}
+    hn = source.get("HN") if isinstance(source.get("HN"), dict) else {}
+    hn_transfer = hn.get("transfer") if isinstance(hn.get("transfer"), dict) else {}
+    prior_hn = prior.get("HN") if isinstance(prior.get("HN"), dict) else {}
+    prior_hn_transfer = prior_hn.get("transfer") if isinstance(prior_hn.get("transfer"), dict) else {}
+    prior_cl = prior.get("CL") if isinstance(prior.get("CL"), dict) else {}
+    prior_cl_transfer = prior_cl.get("transfer") if isinstance(prior_cl.get("transfer"), dict) else {}
+    cl_transfer_now = {
+        "bank": _text(transfer.get("bank")),
+        "account_holder": _text(transfer.get("account_holder")),
+        "account_number": _text(transfer.get("account_number")),
+        "account_type": _text(transfer.get("account_type")),
+        "identity_number": _text(transfer.get("identity_number")),
+    }
+
+    honduras_transfer = _copy_transfer_if_empty(
+        _copy_transfer_if_empty(
+            _transfer_fields(hn, hn_transfer, defaults["HN"]["transfer"]["enabled"]),
+            prior_hn_transfer,
+        ),
+        cl_transfer_now if _text(cl_transfer_now.get("account_number")) else prior_cl_transfer,
+    )
 
     return {
         "CL": {
@@ -182,6 +238,9 @@ def merge_payment_methods(raw: dict | None, previous: dict | None = None) -> dic
                 "account_type": _text(co_transfer.get("account_type")),
                 "identity_number": _text(co_transfer.get("identity_number")),
             },
+        },
+        "HN": {
+            "transfer": honduras_transfer,
         },
     }
 

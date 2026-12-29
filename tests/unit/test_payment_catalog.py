@@ -54,3 +54,25 @@ def test_transfer_keeps_account_details():
 
     assert merged["CL"]["transfer"]["account_number"] == "123456789"
     assert merged["CL"]["transfer"]["bank"] == "BAC"
+
+
+def test_honduras_keeps_transfer_as_the_only_method():
+    merged = merge_payment_methods(
+        {
+            "CL": {
+                "transfer": {
+                    "enabled": True,
+                    "bank": "BAC",
+                    "account_holder": "Comfy",
+                    "account_number": "123456789",
+                    "account_type": "Ahorro",
+                    "identity_number": "0801199912345",
+                }
+            }
+        }
+    )
+
+    assert list(merged["HN"].keys()) == ["transfer"]
+    assert merged["HN"]["transfer"]["enabled"] is True
+    assert merged["HN"]["transfer"]["account_number"] == "123456789"
+    assert merged["HN"]["transfer"]["bank"] == "BAC"

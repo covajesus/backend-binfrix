@@ -3,6 +3,7 @@
 from app.utils.whatsapp import (
     digits_only,
     iter_inbound_messages,
+    iter_smb_message_echoes,
     verify_meta_signature,
     webhook_phone_number_id,
 )
@@ -58,3 +59,39 @@ def test_signature_is_optional_without_secret():
 
 def test_signature_rejects_mismatch():
     assert verify_meta_signature("secret", b"{}", "sha256=deadbeef") is False
+
+
+def test_business_app_echo_keeps_the_customer_phone():
+    payload = {
+        "object": "whatsapp_business_account",
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "field": "smb_message_echoes",
+                        "value": {
+                            "metadata": {
+                                "display_phone_number": "50499998888",
+                                "phone_number_id": "1234567890",
+                            },
+                            "message_echoes": [
+                                {
+                                    "from": "50499998888",
+                                    "to": "50488887777",
+                                    "id": "wamid.ECHO",
+                                    "type": "text",
+                                    "text": {"body": "Te confirmo el pedido"},
+                                }
+                            ],
+                        },
+                    }
+                ]
+            }
+        ],
+    }
+
+    rows = iter_smb_message_echoes(payload)
+    assert len(rows) == 1
+    assert rows[0]["phone"] == "50488887777"
+    assert rows[0]["text"] == "Te confirmo el pedido"
+    assert iter_inbound_messages(payload) == []
