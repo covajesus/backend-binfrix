@@ -24,8 +24,10 @@ from app.schemas.whatsapp import (
     WhatsAppThreadOut,
 )
 from app.services.whatsapp_bot_config_service import WhatsAppBotConfigService
+from app.services.social_bot_service import run_social_bot_replies
 from app.services.whatsapp_bot_service import run_whatsapp_bot_replies
 from app.services.whatsapp_service import WhatsAppService, WhatsAppWebhookService
+from app.utils.social_messaging import is_social_webhook
 
 router = APIRouter(prefix="/whatsapp", tags=["whatsapp"])
 
@@ -226,7 +228,10 @@ async def _ingest(
     except AppError as exc:
         raise_http(exc)
     if resolved_tenant and conversation_ids:
-        background_tasks.add_task(run_whatsapp_bot_replies, resolved_tenant, conversation_ids)
+        if is_social_webhook(payload):
+            background_tasks.add_task(run_social_bot_replies, resolved_tenant, conversation_ids)
+        else:
+            background_tasks.add_task(run_whatsapp_bot_replies, resolved_tenant, conversation_ids)
     return {"ok": True}
 
 

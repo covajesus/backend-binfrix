@@ -161,13 +161,6 @@ class WhatsAppService(BaseService):
     def list_conversations(self) -> list[WhatsAppConversationOut]:
         self._require_ready()
         rows = self.repo.list_conversations()
-        rows = sorted(
-            rows,
-            key=lambda item: (
-                0 if getattr(item, "needs_human", False) else 1,
-                -(item.last_message_at.timestamp() if item.last_message_at else 0),
-            ),
-        )
         return [self._conversation_out(row) for row in rows]
 
     def get_thread(self, conversation_id: str) -> WhatsAppThreadOut:
@@ -177,8 +170,11 @@ class WhatsAppService(BaseService):
             raise NotFoundError("Conversación no encontrada")
         messages = [
             WhatsAppMessageOut.model_validate(item)
-            for item in row.messages
-            if item.tenant_id == self.tenant_id
+            for item in sorted(
+                (item for item in row.messages if item.tenant_id == self.tenant_id),
+                key=lambda item: item.created_at or datetime.min.replace(tzinfo=timezone.utc),
+                reverse=True,
+            )
         ]
         return WhatsAppThreadOut(conversation=self._conversation_out(row), messages=messages)
 
@@ -505,9 +501,26 @@ class WhatsAppWebhookService(BaseService):
         if row is None:
             row = self.settings_by_phone_number_id(webhook_phone_number_id(payload))
         if row is None:
+            from app.services.social_inbox_service import SocialWebhookService
+            from app.utils.social_messaging import is_social_webhook
+
+            if is_social_webhook(payload):
+                row = SocialWebhookService(self.db).settings_by_account(payload)
+        if row is None:
             return "", []
         secret = (getattr(row, "whatsapp_app_secret", None) or "").strip()
         if not verify_meta_signature(secret, raw_body, signature):
             raise AppError("Invalid webhook signature", 403)
+        from app.utils.social_messaging import is_social_webhook
+
+        if is_social_webhook(payload):
+            from app.services.social_inbox_service import SocialWebhookService
+
+            return SocialWebhookService(self.db).ingest(
+                payload,
+                tenant_id=row.tenant_id,
+                raw_body=raw_body,
+                signature=signature,
+            )
         conversation_ids = WhatsAppService(self.db, row.tenant_id).ingest_webhook(payload)
         return row.tenant_id, conversation_ids

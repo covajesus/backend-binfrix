@@ -11,8 +11,11 @@ from app.config import get_settings
 from app.models.catalog import CatalogProduct
 from app.models.store_settings import StoreSettings
 from app.services.base import BaseService
+from app.utils.catalog_offers import asks_for_offers, compare_at_price
+from app.utils.money import format_money
 
 SEARCH_LIMIT = 8
+OFFER_LIMIT = 12
 DESCRIPTION_LIMIT = 400
 IMAGE_LIMIT = 6
 
@@ -48,6 +51,14 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "name": "list_categories",
         "description": "List categories that currently have active products in this store.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "list_offers",
+        "description": (
+            "List active products currently on sale in this store. "
+            "Use this when the customer asks about offers, discounts, or promotions."
+        ),
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
@@ -132,6 +143,8 @@ class ProductCatalogMcpService(BaseService):
             )
         if name == "list_categories":
             return self.list_categories()
+        if name == "list_offers":
+            return self.list_offers()
         if name == "get_product_images":
             return self.get_product_images(
                 product_id=str(args.get("product_id") or ""),
@@ -142,6 +155,8 @@ class ProductCatalogMcpService(BaseService):
 
     def search_products(self, query: str) -> dict[str, Any]:
         text = (query or "").strip()
+        if asks_for_offers(text):
+            return self.list_offers()
         rows = self._active_query()
         if text:
             like = f"%{text}%"
@@ -198,6 +213,27 @@ class ProductCatalogMcpService(BaseService):
             "images": images,
         }
 
+    def list_offers(self) -> dict[str, Any]:
+        """Return active products whose regular price is higher than the selling price."""
+        products = []
+        seen: set[tuple[str, int, int]] = set()
+        for item in self._active_query().order_by(CatalogProduct.title.asc()).all():
+            summary = self._summary(item)
+            if not summary.get("on_sale"):
+                continue
+            key = (str(summary.get("title") or ""), int(summary.get("price_from") or 0), int(summary.get("compare_at_price") or 0))
+            if key in seen:
+                continue
+            seen.add(key)
+            products.append(summary)
+            if len(products) >= OFFER_LIMIT:
+                break
+        return {
+            "tenant_scoped": True,
+            "count": len(products),
+            "products": products,
+        }
+
     def list_categories(self) -> dict[str, Any]:
         rows = (
             self._active_query()
@@ -244,6 +280,21 @@ class ProductCatalogMcpService(BaseService):
         base_price = int(product.price or 0)
         price_varies = len(set(prices)) > 1
         display_price = min(prices) if prices else base_price
+        regular_price = compare_at_price(
+            display_price,
+            int(product.compare_at_price or 0),
+            product.description or "",
+        )
+        price_label = format_money(display_price, symbol)
+        if price_varies:
+            price_label = f"Desde {price_label}"
+        labeled_variants = [
+            {
+                **item,
+                "price_label": format_money(int(item.get("price") or 0), symbol),
+            }
+            for item in variants
+        ]
         payload = {
             "id": product.id,
             "sku": product.sku,
@@ -252,17 +303,17 @@ class ProductCatalogMcpService(BaseService):
             "price": None if price_varies else display_price,
             "price_from": display_price,
             "price_varies": price_varies,
-            "price_label": (
-                f"Desde {symbol}{display_price}" if price_varies else f"{symbol}{display_price}"
-            ),
-            "compare_at_price": int(product.compare_at_price or 0) or None,
+            "price_label": price_label,
+            "compare_at_price": regular_price or None,
+            "compare_at_price_label": format_money(regular_price, symbol) if regular_price else None,
+            "on_sale": bool(regular_price),
             "stock": int(product.stock or 0),
             "url": f"{store_url}/product/{product.id}" if store_url else "",
             "has_images": bool(self._image_urls(product)),
         }
-        if variants:
-            payload["sizes"] = sorted({item["size"] for item in variants if item.get("size")})
-            payload["variants"] = variants
+        if labeled_variants:
+            payload["sizes"] = sorted({item["size"] for item in labeled_variants if item.get("size")})
+            payload["variants"] = labeled_variants
         return payload
 
     def _detail(self, product: CatalogProduct) -> dict[str, Any]:

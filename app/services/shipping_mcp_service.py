@@ -10,6 +10,7 @@ from app.models.store_settings import StoreSettings
 from app.services.base import BaseService
 from app.services.product_catalog_mcp_service import ProductCatalogMcpService
 from app.services.store_settings_service import _resolve_currency
+from app.utils.money import format_money
 
 SHIPPING_TOOL_NAMES = frozenset({"get_shipping_cost", "quote_order_total"})
 
@@ -91,7 +92,7 @@ class ShippingMcpService(BaseService):
             "tenant_scoped": True,
             "shipping_amount": amount,
             "currency_symbol": symbol,
-            "shipping_label": f"{symbol}{amount}",
+            "shipping_label": format_money(amount, symbol),
             "free_shipping": amount == 0,
         }
 
@@ -123,9 +124,9 @@ class ShippingMcpService(BaseService):
             "shipping_amount": shipping_amount,
             "total": total,
             "currency_symbol": symbol,
-            "subtotal_label": f"{symbol}{subtotal}",
-            "shipping_label": f"{symbol}{shipping_amount}",
-            "total_label": f"{symbol}{total}",
+            "subtotal_label": format_money(subtotal, symbol),
+            "shipping_label": format_money(shipping_amount, symbol),
+            "total_label": format_money(total, symbol),
         }
 
     def _quote_line(self, raw: dict[str, Any]) -> dict[str, Any]:

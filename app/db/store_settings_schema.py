@@ -495,6 +495,55 @@ def ensure_store_settings_columns() -> list[str]:
             )
         )
 
+    if "facebook_messenger_enabled" not in cols:
+        pending.append(
+            (
+                "facebook_messenger_enabled",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN facebook_messenger_enabled TINYINT(1) NOT NULL DEFAULT 0",
+            )
+        )
+    if "instagram_messaging_enabled" not in cols:
+        pending.append(
+            (
+                "instagram_messaging_enabled",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN instagram_messaging_enabled TINYINT(1) NOT NULL DEFAULT 0",
+            )
+        )
+    if "facebook_page_access_token" not in cols:
+        pending.append(
+            (
+                "facebook_page_access_token",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN facebook_page_access_token TEXT NULL",
+            )
+        )
+    if "instagram_account_id" not in cols:
+        pending.append(
+            (
+                "instagram_account_id",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN instagram_account_id VARCHAR(64) NOT NULL DEFAULT ''",
+            )
+        )
+    if "facebook_bot_enabled" not in cols:
+        pending.append(
+            (
+                "facebook_bot_enabled",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN facebook_bot_enabled TINYINT(1) NOT NULL DEFAULT 0",
+            )
+        )
+    if "instagram_bot_enabled" not in cols:
+        pending.append(
+            (
+                "instagram_bot_enabled",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN instagram_bot_enabled TINYINT(1) NOT NULL DEFAULT 0",
+            )
+        )
+
     if not pending:
         _migrate_legacy_webpay_columns(cols)
         return added

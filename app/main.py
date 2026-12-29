@@ -36,6 +36,7 @@ from app.routers import (
     store_page_layouts,
     store_settings,
     whatsapp,
+    social,
     mcp,
     currencies,
     storefront_templates,
@@ -187,6 +188,7 @@ app.include_router(blog_posts.router, prefix=api_prefix)
 app.include_router(seo_pages.router, prefix=api_prefix)
 app.include_router(store_settings.router, prefix=api_prefix)
 app.include_router(whatsapp.router, prefix=api_prefix)
+app.include_router(social.router, prefix=api_prefix)
 app.include_router(mcp.router, prefix=api_prefix)
 app.include_router(currencies.router, prefix=api_prefix)
 app.include_router(store_custom_domains.router, prefix=api_prefix)

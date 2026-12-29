@@ -13,6 +13,7 @@ from app.models.currency import Country, Currency
 from app.models.product_review import ProductReview
 from app.models.whatsapp import WhatsAppConversation, WhatsAppMessage
 from app.models.whatsapp_bot import WhatsAppBotFaq, WhatsAppBotPrompt
+from app.models.social import SocialConversation, SocialMessage
 from app.models.store_custom_domain import StoreCustomDomain
 from app.models.custom_storefront_template import CustomStorefrontTemplate
 from app.models.store_page_layout import StorePageLayout
@@ -49,6 +50,8 @@ __all__ = [
     "WhatsAppMessage",
     "WhatsAppBotPrompt",
     "WhatsAppBotFaq",
+    "SocialConversation",
+    "SocialMessage",
     "StoreCustomDomain",
     "CustomStorefrontTemplate",
     "StorePageLayout",

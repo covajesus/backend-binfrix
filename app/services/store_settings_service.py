@@ -28,6 +28,12 @@ from app.services.custom_storefront_template_service import CustomStorefrontTemp
 from app.payments.catalog import admin_payment_methods, merge_payment_methods
 from app.utils.store_theme import merge_theme_colors, serialize_theme_colors_update
 from app.services.product_catalog_mcp_service import product_mcp_url, whatsapp_bot_ready
+from app.services.social_inbox_service import (
+    social_bot_ready,
+    social_inbox_ready,
+    social_webhook_url,
+)
+from app.services.social_posts_service import social_posts_ready
 from app.services.whatsapp_service import whatsapp_cloud_ready, whatsapp_webhook_url
 
 
@@ -228,6 +234,21 @@ def _to_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsOut:
         facebook_page_id=(getattr(row, "facebook_page_id", None) or "").strip(),
         instagram_shopping_enabled=bool(getattr(row, "instagram_shopping_enabled", False)),
         meta_catalog_feed_url="",
+        facebook_messenger_enabled=bool(getattr(row, "facebook_messenger_enabled", False)),
+        instagram_messaging_enabled=bool(getattr(row, "instagram_messaging_enabled", False)),
+        facebook_page_access_token_configured=bool(
+            (getattr(row, "facebook_page_access_token", None) or "").strip()
+        ),
+        instagram_account_id=(getattr(row, "instagram_account_id", None) or "").strip(),
+        facebook_bot_enabled=bool(getattr(row, "facebook_bot_enabled", False)),
+        instagram_bot_enabled=bool(getattr(row, "instagram_bot_enabled", False)),
+        facebook_inbox_ready=social_inbox_ready(row, "facebook"),
+        instagram_inbox_ready=social_inbox_ready(row, "instagram"),
+        facebook_posts_ready=social_posts_ready(row, "facebook"),
+        instagram_posts_ready=social_posts_ready(row, "instagram"),
+        facebook_bot_ready=social_bot_ready(row, "facebook"),
+        instagram_bot_ready=social_bot_ready(row, "instagram"),
+        social_webhook_url=social_webhook_url(row.tenant_id) if row.tenant_id else "",
         schedule=row.schedule or "",
         support_label=row.support_label or "",
         support_href=row.support_href or "/help",
@@ -501,6 +522,20 @@ class StoreSettingsService(BaseService):
             data["facebook_page_id"] = str(data["facebook_page_id"]).strip()
         if "instagram_shopping_enabled" in data and data["instagram_shopping_enabled"] is not None:
             data["instagram_shopping_enabled"] = bool(data["instagram_shopping_enabled"])
+        if "facebook_messenger_enabled" in data and data["facebook_messenger_enabled"] is not None:
+            data["facebook_messenger_enabled"] = bool(data["facebook_messenger_enabled"])
+        if "instagram_messaging_enabled" in data and data["instagram_messaging_enabled"] is not None:
+            data["instagram_messaging_enabled"] = bool(data["instagram_messaging_enabled"])
+        if "facebook_page_access_token" in data:
+            page_token = (data.pop("facebook_page_access_token") or "").strip()
+            if page_token:
+                row.facebook_page_access_token = page_token
+        if "instagram_account_id" in data and data["instagram_account_id"] is not None:
+            data["instagram_account_id"] = str(data["instagram_account_id"]).strip()
+        if "facebook_bot_enabled" in data and data["facebook_bot_enabled"] is not None:
+            data["facebook_bot_enabled"] = bool(data["facebook_bot_enabled"])
+        if "instagram_bot_enabled" in data and data["instagram_bot_enabled"] is not None:
+            data["instagram_bot_enabled"] = bool(data["instagram_bot_enabled"])
         if "schedule" in data and data["schedule"] is not None:
             data["schedule"] = data["schedule"].strip()
         if "support_label" in data and data["support_label"] is not None:

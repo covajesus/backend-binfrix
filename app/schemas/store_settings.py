@@ -54,6 +54,12 @@ class StoreSettingsUpdate(BaseModel):
     facebook_catalog_enabled: bool | None = None
     facebook_page_id: str | None = None
     instagram_shopping_enabled: bool | None = None
+    facebook_messenger_enabled: bool | None = None
+    instagram_messaging_enabled: bool | None = None
+    facebook_page_access_token: str | None = None
+    instagram_account_id: str | None = None
+    facebook_bot_enabled: bool | None = None
+    instagram_bot_enabled: bool | None = None
     schedule: str | None = None
     support_label: str | None = None
     support_href: str | None = None
@@ -129,6 +135,19 @@ class StoreSettingsOut(BaseModel):
     facebook_page_id: str = ""
     instagram_shopping_enabled: bool = False
     meta_catalog_feed_url: str = ""
+    facebook_messenger_enabled: bool = False
+    instagram_messaging_enabled: bool = False
+    facebook_page_access_token_configured: bool = False
+    instagram_account_id: str = ""
+    facebook_bot_enabled: bool = False
+    instagram_bot_enabled: bool = False
+    facebook_inbox_ready: bool = False
+    instagram_inbox_ready: bool = False
+    facebook_posts_ready: bool = False
+    instagram_posts_ready: bool = False
+    facebook_bot_ready: bool = False
+    instagram_bot_ready: bool = False
+    social_webhook_url: str = ""
     schedule: str
     support_label: str
     support_href: str

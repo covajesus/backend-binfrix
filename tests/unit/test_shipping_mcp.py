@@ -71,6 +71,7 @@ def test_quote_adds_this_store_shipping_only(db):
     assert quote["subtotal"] == 2790
     assert quote["shipping_amount"] == 80
     assert quote["total"] == 2870
+    assert quote["total_label"] == "$ 2.870"
     assert denied["error"] == "Product not found in this store"
 
 

@@ -122,7 +122,7 @@ class WhatsAppBotService(BaseService):
 
     def reply_to_conversations(self, conversation_ids: list[str]) -> int:
         row = self._settings()
-        if not whatsapp_bot_ready(row):
+        if not self._bot_ready(row):
             return 0
         replied = 0
         for conversation_id in conversation_ids:
@@ -138,8 +138,14 @@ class WhatsAppBotService(BaseService):
                 self.db.rollback()
         return replied
 
-    def _reply_one(self, row: StoreSettings, conversation_id: str) -> bool:
-        conversation = (
+    def _bot_ready(self, row: StoreSettings | None) -> bool:
+        return whatsapp_bot_ready(row)
+
+    def _conversation_allowed(self, row: StoreSettings | None, conversation) -> bool:
+        return conversation_bot_allowed(row, conversation)
+
+    def _load_conversation(self, conversation_id: str):
+        return (
             self.db.query(WhatsAppConversation)
             .filter(
                 WhatsAppConversation.tenant_id == self.tenant_id,
@@ -147,9 +153,12 @@ class WhatsAppBotService(BaseService):
             )
             .first()
         )
+
+    def _reply_one(self, row: StoreSettings, conversation_id: str) -> bool:
+        conversation = self._load_conversation(conversation_id)
         if conversation is None:
             return False
-        if not conversation_bot_allowed(row, conversation):
+        if not self._conversation_allowed(row, conversation):
             return False
         inbound = self._latest_inbound(conversation.id)
         if inbound is None:

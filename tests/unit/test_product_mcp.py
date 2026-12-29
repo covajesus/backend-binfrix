@@ -68,6 +68,28 @@ def test_search_returns_only_the_current_tenant_products(db):
     assert result["products"][0]["url"] == "https://comfy.example/product/" + result["products"][0]["id"]
 
 
+def test_offer_from_regular_price_note_and_formatted_label(db):
+    _seed_store(db, "tenant-a", "comfy", "Edredon Delgado", "COM-OFFER")
+    product = db.query(CatalogProduct).filter(CatalogProduct.sku == "COM-OFFER").one()
+    product.price = 1395
+    product.compare_at_price = 0
+    product.description = "Set de 3 piezas.\nPrecio regular: L 1,800."
+    settings = db.query(StoreSettings).filter(StoreSettings.tenant_id == "tenant-a").one()
+    settings.google_shopping_currency = "HNL"
+    db.commit()
+
+    offers = ProductCatalogMcpService(db, "tenant-a").list_offers()
+    search = ProductCatalogMcpService(db, "tenant-a").search_products("Hay ofertas?")
+
+    assert offers["count"] == 1
+    assert offers["products"][0]["on_sale"] is True
+    assert offers["products"][0]["compare_at_price"] == 1800
+    assert offers["products"][0]["price_label"].endswith("1.395")
+    assert " " in offers["products"][0]["price_label"]
+    assert offers["products"][0]["compare_at_price_label"].endswith("1.800")
+    assert search["count"] == 1
+
+
 def test_variable_product_exposes_size_prices(db):
     _seed_store(db, "tenant-a", "comfy", "Sabana", "SAB-1")
     product = db.query(CatalogProduct).filter(CatalogProduct.sku == "SAB-1").one()

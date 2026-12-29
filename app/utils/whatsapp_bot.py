@@ -16,7 +16,14 @@ HUMAN_REQUEST_PATTERNS = (
 )
 
 CATALOG_TOOL_NAMES = frozenset(
-    {"search_products", "get_product", "list_categories", "get_product_images", "send_product_images"}
+    {
+        "search_products",
+        "get_product",
+        "list_categories",
+        "list_offers",
+        "get_product_images",
+        "send_product_images",
+    }
 )
 
 SALES_FLOW_INSTRUCTIONS = """
@@ -28,6 +35,8 @@ Atiende la compra paso a paso, una pregunta por mensaje:
 4. Llama a list_payment_methods y pregunta el medio de pago. Ofrece solo los medios habilitados.
 5. Si elige transferencia, comparte banco, titular, número de cuenta, tipo de cuenta e identificación que devuelva la herramienta. Pide que envíe el comprobante por este chat.
 No inventes medios de pago, cuentas ni pasarelas.
+Escribe cada precio con el símbolo, un espacio y punto de miles: L 800, L 1.000, L 1.395. Usa price_label, shipping_label y total_label.
+Si preguntan por ofertas, rebajas, descuentos o promociones, llama a list_offers y responde con esos productos, el precio actual y el precio regular. No digas que no hay ofertas sin consultar list_offers. No pidas ayuda humana solo porque preguntaron por ofertas.
 """.strip()
 
 
