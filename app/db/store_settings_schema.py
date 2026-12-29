@@ -142,6 +142,27 @@ def ensure_store_settings_columns() -> list[str]:
                 "ALTER TABLE store_settings ADD COLUMN store_favicon_url TEXT NULL",
             )
         )
+    if "seo_title" not in cols:
+        pending.append(
+            (
+                "seo_title",
+                "ALTER TABLE store_settings ADD COLUMN seo_title VARCHAR(120) NOT NULL DEFAULT ''",
+            )
+        )
+    if "seo_description" not in cols:
+        pending.append(
+            (
+                "seo_description",
+                "ALTER TABLE store_settings ADD COLUMN seo_description VARCHAR(320) NOT NULL DEFAULT ''",
+            )
+        )
+    if "seo_keywords" not in cols:
+        pending.append(
+            (
+                "seo_keywords",
+                "ALTER TABLE store_settings ADD COLUMN seo_keywords VARCHAR(255) NOT NULL DEFAULT ''",
+            )
+        )
     if "theme_colors" not in cols:
         pending.append(
             (

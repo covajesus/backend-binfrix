@@ -258,6 +258,9 @@ def _to_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsOut:
         store_url=row.store_url or "",
         store_logo_url=row.store_logo_url or "",
         store_favicon_url=(getattr(row, "store_favicon_url", None) or "").strip(),
+        seo_title=str(getattr(row, "seo_title", None) or "").strip(),
+        seo_description=str(getattr(row, "seo_description", None) or "").strip(),
+        seo_keywords=str(getattr(row, "seo_keywords", None) or "").strip(),
         storefront_template=template_id,
         multilingual_enabled=bool(row.multilingual_enabled),
         default_locale=row.default_locale or "es",
@@ -315,6 +318,9 @@ def _to_public_out(row: StoreSettings, db: Session | None = None) -> StoreSettin
         store_url=admin.store_url,
         store_logo_url=admin.store_logo_url,
         store_favicon_url=admin.store_favicon_url,
+        seo_title=admin.seo_title,
+        seo_description=admin.seo_description,
+        seo_keywords=admin.seo_keywords,
         storefront_template=admin.storefront_template,
         multilingual_enabled=admin.multilingual_enabled,
         default_locale=admin.default_locale,
@@ -398,6 +404,9 @@ class StoreSettingsService(BaseService):
                 "store_logo_url", "https://binfrix.io/logo.png"
             ),
             "store_favicon_url": DEMO_STORE_SETTINGS.get("store_favicon_url", ""),
+            "seo_title": DEMO_STORE_SETTINGS.get("seo_title", ""),
+            "seo_description": DEMO_STORE_SETTINGS.get("seo_description", ""),
+            "seo_keywords": DEMO_STORE_SETTINGS.get("seo_keywords", ""),
             "storefront_template": DEMO_STORE_SETTINGS.get("storefront_template", "sports"),
             "multilingual_enabled": DEMO_STORE_SETTINGS.get("multilingual_enabled", False),
             "default_locale": DEMO_STORE_SETTINGS.get("default_locale", "es"),
@@ -552,6 +561,9 @@ class StoreSettingsService(BaseService):
             data["store_logo_url"] = data["store_logo_url"].strip()
         if "store_favicon_url" in data and data["store_favicon_url"] is not None:
             data["store_favicon_url"] = data["store_favicon_url"].strip()
+        for seo_field in ("seo_title", "seo_description", "seo_keywords"):
+            if seo_field in data and data[seo_field] is not None:
+                data[seo_field] = str(data[seo_field]).strip()
         if "storefront_template" in data and data["storefront_template"] is not None:
             template_id = data["storefront_template"].strip().lower()
             if not CustomStorefrontTemplateService.is_allowed_template_id(

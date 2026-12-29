@@ -67,6 +67,9 @@ class StoreSettingsUpdate(BaseModel):
     store_url: str | None = None
     store_logo_url: str | None = None
     store_favicon_url: str | None = None
+    seo_title: str | None = Field(default=None, max_length=120)
+    seo_description: str | None = Field(default=None, max_length=320)
+    seo_keywords: str | None = Field(default=None, max_length=255)
     storefront_template: str | None = None
     multilingual_enabled: bool | None = None
     default_locale: str | None = None
@@ -155,6 +158,9 @@ class StoreSettingsOut(BaseModel):
     store_url: str
     store_logo_url: str
     store_favicon_url: str = ""
+    seo_title: str = ""
+    seo_description: str = ""
+    seo_keywords: str = ""
     storefront_template: str
     multilingual_enabled: bool
     default_locale: str
@@ -209,6 +215,9 @@ class StoreSettingsPublicOut(BaseModel):
     store_url: str
     store_logo_url: str
     store_favicon_url: str = ""
+    seo_title: str = ""
+    seo_description: str = ""
+    seo_keywords: str = ""
     storefront_template: str
     multilingual_enabled: bool
     default_locale: str
