@@ -11,6 +11,7 @@ from app.models.store_settings import StoreSettings
 from app.models.tenant import Tenant
 from app.services.product_catalog_mcp_service import ProductCatalogMcpService, whatsapp_bot_ready
 from app.services.product_mcp_protocol import handle_mcp_request
+from app.services.store_settings_service import StoreSettingsService
 
 
 @pytest.fixture()
@@ -130,3 +131,13 @@ def test_bot_requires_this_tenant_deepseek_key():
     assert whatsapp_bot_ready(row) is False
     row.deepseek_api_key = "tenant-key"
     assert whatsapp_bot_ready(row) is True
+
+
+def test_admin_settings_return_this_tenant_deepseek_key(db):
+    _seed_store(db, "tenant-a", "comfy", "Edredon Comfy", "COM-1")
+    _seed_store(db, "tenant-b", "otra", "Edredon Otra", "OTR-1")
+    admin = StoreSettingsService(db, tenant_id="tenant-a").get_settings()
+    public = StoreSettingsService(db, tenant_id="tenant-a").get_or_create_public("tenant-a")
+    assert admin.deepseek_api_key == "key-comfy"
+    assert admin.deepseek_api_key_configured is True
+    assert not hasattr(public, "deepseek_api_key")

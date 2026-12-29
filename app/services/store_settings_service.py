@@ -210,6 +210,7 @@ def _to_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsOut:
         whatsapp_webhook_url=whatsapp_webhook_url(row.tenant_id) if row.tenant_id else "",
         whatsapp_inbox_ready=whatsapp_cloud_ready(row),
         whatsapp_bot_enabled=bool(getattr(row, "whatsapp_bot_enabled", False)),
+        deepseek_api_key=(getattr(row, "deepseek_api_key", None) or "").strip(),
         deepseek_api_key_configured=bool((getattr(row, "deepseek_api_key", None) or "").strip()),
         whatsapp_bot_ready=whatsapp_bot_ready(row),
         product_mcp_url=product_mcp_url(),

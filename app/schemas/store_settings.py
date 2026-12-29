@@ -113,6 +113,7 @@ class StoreSettingsOut(BaseModel):
     whatsapp_webhook_url: str = ""
     whatsapp_inbox_ready: bool = False
     whatsapp_bot_enabled: bool = False
+    deepseek_api_key: str = ""
     deepseek_api_key_configured: bool = False
     whatsapp_bot_ready: bool = False
     product_mcp_url: str = ""
