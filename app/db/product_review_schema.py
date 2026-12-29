@@ -22,22 +22,35 @@ def _add_missing_columns(table: str, statements: dict[str, str]) -> list[str]:
     return added
 
 
-def _drop_product_review_customer_id() -> bool:
+def _ensure_product_review_customer_id() -> list[str]:
+    """Keep product_reviews.customer_id so the displayed author comes from customers."""
     inspector = inspect(engine)
     if "product_reviews" not in inspector.get_table_names():
-        return False
+        return []
     cols = {column["name"] for column in inspector.get_columns("product_reviews")}
+    changed: list[str] = []
     if "customer_id" not in cols:
-        return False
-    with engine.begin() as conn:
-        for foreign_key in inspector.get_foreign_keys("product_reviews"):
-            if "customer_id" not in foreign_key.get("constrained_columns", []):
-                continue
-            name = foreign_key.get("name")
-            if name:
-                conn.execute(text(f"ALTER TABLE product_reviews DROP FOREIGN KEY `{name}`"))
-        conn.execute(text("ALTER TABLE product_reviews DROP COLUMN customer_id"))
-    return True
+        with engine.begin() as conn:
+            conn.execute(
+                text("ALTER TABLE product_reviews ADD COLUMN customer_id VARCHAR(36) NULL")
+            )
+        changed.append("product_reviews.customer_id")
+    inspector = inspect(engine)
+    has_fk = any(
+        "customer_id" in foreign_key.get("constrained_columns", [])
+        for foreign_key in inspector.get_foreign_keys("product_reviews")
+    )
+    if not has_fk and "customers" in inspector.get_table_names():
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "ALTER TABLE product_reviews "
+                    "ADD CONSTRAINT fk_product_reviews_customer_id "
+                    "FOREIGN KEY (customer_id) REFERENCES customers(id)"
+                )
+            )
+        changed.append("product_reviews.customer_id.fk")
+    return changed
 
 
 def _drop_product_review_examples() -> bool:
@@ -95,8 +108,10 @@ def ensure_product_review_columns() -> list[str]:
                 "ALTER TABLE product_reviews ADD COLUMN testing_status_id TINYINT(1) NOT NULL DEFAULT 0"
             ),
             "status_id": "ALTER TABLE product_reviews ADD COLUMN status_id TINYINT NOT NULL DEFAULT 0",
+            "customer_id": "ALTER TABLE product_reviews ADD COLUMN customer_id VARCHAR(36) NULL",
         },
     )
+    added.extend(_ensure_product_review_customer_id())
     added.extend(_replace_review_status_with_status_id())
     added.extend(
         _add_missing_columns(
@@ -109,8 +124,6 @@ def ensure_product_review_columns() -> list[str]:
             },
         )
     )
-    if _drop_product_review_customer_id():
-        added.append("product_reviews.customer_id.dropped")
     if _drop_product_review_examples():
         added.append("product_review_examples.dropped")
     return added

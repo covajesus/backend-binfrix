@@ -81,7 +81,8 @@ def test_new_authentic_review_stays_hidden_until_approved(db):
     assert created.status_id == 0
     stored = db.query(ProductReview).filter(ProductReview.id == created.id).one()
     assert stored.testing_status_id == 0
-    assert not hasattr(stored, "customer_id") or getattr(stored, "customer_id", None) is None
+    assert stored.customer_id == customer.id
+    assert created.customer_name == "Ana Lopez"
     public = service.list_reviews(tenant.slug, product.id)
     assert public.reviews == []
     assert service.list_summaries(tenant.slug) == []
@@ -117,7 +118,8 @@ def test_spreadsheet_test_reviews_stay_hidden_and_flagged(db):
     assert stored.testing_status_id == 1
     assert stored.is_visible is False
     assert stored.comment == "Comentario de prueba del excel."
-    assert stored.customer_name == "Prueba"
+    assert stored.customer_id is None
+    assert stored.customer_name == ""
     assert service.list_reviews(tenant.slug, product.id).reviews == []
     assert service.list_summaries(tenant.slug) == []
     again = service.import_test_reviews(
@@ -161,3 +163,28 @@ def test_visibility_patch_does_not_change_authentic_comment(db):
     assert review.rating == 4
     assert review.is_visible is False
     assert service.list_reviews(tenant.slug, product.id).reviews == []
+
+
+def test_review_display_name_comes_from_customer_id(db):
+    tenant, product, customer = _tenant_graph(db)
+    review = ProductReview(
+        tenant_id=tenant.id,
+        product_id=product.id,
+        customer_id=customer.id,
+        customer_name="Prueba",
+        rating=5,
+        comment="Texto de prueba",
+        status_id=1,
+        is_visible=True,
+        testing_status_id=0,
+    )
+    db.add(review)
+    db.commit()
+    service = ProductReviewService(db, tenant_id=tenant.id)
+    public = service.list_reviews(tenant.slug, product.id)
+    admin = service.list_admin_reviews()
+    assert public.reviews[0].customer_id == customer.id
+    assert public.reviews[0].customer_name == "Ana Lopez"
+    assert admin[0].author_name == "Ana Lopez"
+    assert admin[0].customer_id == customer.id
+

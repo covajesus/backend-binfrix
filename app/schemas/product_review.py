@@ -23,6 +23,7 @@ class ProductReviewCreate(BaseModel):
 class ProductReviewOut(BaseModel):
     id: str
     product_id: str
+    customer_id: str | None = None
     customer_name: str
     rating: int
     comment: str
@@ -54,6 +55,7 @@ class ProductReviewAdminOut(BaseModel):
     kind: str
     product_id: str
     product_title: str = ""
+    customer_id: str | None = None
     author_name: str
     rating: int
     comment: str

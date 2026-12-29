@@ -164,6 +164,19 @@ class ProductReviewRepository:
         )
         return {str(product_id): title or "" for product_id, title in rows}
 
+    def customers_by_id(self, tenant_id: str) -> dict[str, Customer]:
+        rows = self.db.query(Customer).filter(Customer.tenant_id == tenant_id).all()
+        return {str(row.id): row for row in rows}
+
+    def get_customer(self, tenant_id: str, customer_id: str) -> Customer | None:
+        if not customer_id:
+            return None
+        return (
+            self.db.query(Customer)
+            .filter(Customer.tenant_id == tenant_id, Customer.id == customer_id)
+            .first()
+        )
+
     def get_authentic(self, tenant_id: str, review_id: str) -> ProductReview | None:
         return (
             self.db.query(ProductReview)
@@ -201,11 +214,8 @@ class ProductReviewRepository:
         review = ProductReview(
             tenant_id=tenant_id,
             product_id=product_id,
-            customer_name=(
-                f"{customer.first_name or ''} {customer.last_name or ''}".strip()
-                or customer.email
-                or "Cliente"
-            ),
+            customer_id=customer.id,
+            customer_name=_customer_display_name(customer),
             rating=rating,
             comment=comment.strip(),
             status_id=REVIEW_STATUS_PENDING,
@@ -221,12 +231,33 @@ class ProductReviewRepository:
         self.db.commit()
 
 
-def _authentic_out(review: ProductReview) -> ProductReviewOut:
+def _customer_display_name(customer: Customer | None, fallback: str = "") -> str:
+    if customer is None:
+        return fallback
+    return (
+        f"{customer.first_name or ''} {customer.last_name or ''}".strip()
+        or customer.email
+        or fallback
+    )
+
+
+def _review_author_name(review: ProductReview, customers: dict[str, Customer] | None = None) -> str:
+    customer = None
+    if review.customer_id and customers is not None:
+        customer = customers.get(str(review.customer_id))
+    return _customer_display_name(customer, review.customer_name)
+
+
+def _authentic_out(
+    review: ProductReview,
+    customers: dict[str, Customer] | None = None,
+) -> ProductReviewOut:
     testing = int(review.testing_status_id or 0) == 1
     return ProductReviewOut(
         id=review.id,
         product_id=review.product_id,
-        customer_name=review.customer_name,
+        customer_id=str(review.customer_id) if review.customer_id else None,
+        customer_name=_review_author_name(review, customers),
         rating=review.rating,
         comment=review.comment,
         created_at=review.created_at,
@@ -260,8 +291,10 @@ class ProductReviewService:
         customer: Customer | None = None,
     ) -> ProductReviewsResponse:
         tenant = self.repo.get_tenant_by_slug(tenant_slug)
+        customers = self.repo.customers_by_id(tenant.id)
         authentic = [
-            _authentic_out(row) for row in self.repo.list_public_for_product(tenant.id, product_id)
+            _authentic_out(row, customers)
+            for row in self.repo.list_public_for_product(tenant.id, product_id)
         ]
         imported = [
             _imported_out(row) for row in self.repo.list_visible_imported(tenant.id, product_id)
@@ -301,7 +334,7 @@ class ProductReviewService:
             rating=payload.rating,
             comment=payload.comment,
         )
-        return _authentic_out(review)
+        return _authentic_out(review, self.repo.customers_by_id(tenant.id))
 
     def list_summaries(self, tenant_slug: str) -> list[ProductReviewSummaryOut]:
         """Public averages from approved buyer reviews and visible imported historical reviews."""
@@ -319,6 +352,7 @@ class ProductReviewService:
         """Return every stored review for this tenant."""
         tenant_id = self._require_tenant()
         titles = self.repo.product_titles(tenant_id)
+        customers = self.repo.customers_by_id(tenant_id)
         rows: list[ProductReviewAdminOut] = []
         for review in self.repo.list_authentic_for_tenant(tenant_id):
             testing = int(review.testing_status_id or 0) == 1
@@ -328,7 +362,8 @@ class ProductReviewService:
                     kind="test" if testing else "authentic",
                     product_id=review.product_id,
                     product_title=titles.get(review.product_id, ""),
-                    author_name=review.customer_name,
+                    customer_id=review.customer_id,
+                    author_name=_review_author_name(review, customers),
                     rating=review.rating,
                     comment=review.comment,
                     status_id=int(review.status_id or 0),
@@ -366,6 +401,7 @@ class ProductReviewService:
         """Change moderation or visibility only. Stored review text stays unchanged."""
         tenant_id = self._require_tenant()
         titles = self.repo.product_titles(tenant_id)
+        customers = self.repo.customers_by_id(tenant_id)
         authentic = self.repo.get_authentic(tenant_id, review_id)
         if authentic is not None:
             testing = int(authentic.testing_status_id or 0) == 1
@@ -397,7 +433,8 @@ class ProductReviewService:
                 kind="test" if testing else "authentic",
                 product_id=authentic.product_id,
                 product_title=titles.get(authentic.product_id, ""),
-                author_name=authentic.customer_name,
+                customer_id=authentic.customer_id,
+                author_name=_review_author_name(authentic, customers),
                 rating=authentic.rating,
                 comment=authentic.comment,
                 status_id=int(authentic.status_id or 0),
@@ -471,11 +508,16 @@ class ProductReviewService:
         stored_comment = comment[:1200]
         if self.repo.find_test_review(tenant_id, product.id, stored_comment, rating) is not None:
             return False
+        customer_id = str(raw.get("customer_id") or "").strip()
+        customer = self.repo.get_customer(tenant_id, customer_id) if customer_id else None
+        if customer_id and customer is None:
+            raise AppError("Cliente no encontrado en esta tienda.")
         self.repo.db.add(
             ProductReview(
                 tenant_id=tenant_id,
                 product_id=product.id,
-                customer_name="Prueba",
+                customer_id=customer.id if customer is not None else None,
+                customer_name=_customer_display_name(customer, ""),
                 rating=rating,
                 comment=stored_comment,
                 status_id=REVIEW_STATUS_PENDING,
