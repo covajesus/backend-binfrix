@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-PROTOCOL_VERSION = "2024-11-05"
+PROTOCOL_VERSION = "2025-03-26"
 
 
 class McpToolService(Protocol):
@@ -15,7 +15,11 @@ class McpToolService(Protocol):
     def call_tool(self, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]: ...
 
 
-def handle_mcp_request(service: McpToolService, payload: dict[str, Any]) -> dict[str, Any] | None:
+def handle_mcp_request(
+    service: McpToolService,
+    payload: dict[str, Any],
+    instructions: str = "",
+) -> dict[str, Any] | None:
     """Return a JSON-RPC response, or None for notifications."""
     method = str(payload.get("method") or "")
     request_id = payload.get("id")
@@ -27,7 +31,8 @@ def handle_mcp_request(service: McpToolService, payload: dict[str, Any]) -> dict
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "binfrix-store", "version": "1.1.0"},
+                "serverInfo": {"name": "binfrix-store", "version": "1.2.0"},
+                **({"instructions": instructions} if instructions else {}),
             },
         )
     if method == "ping":
