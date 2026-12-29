@@ -27,6 +27,7 @@ from app.routers import (
     orders,
     payments,
     product_reviews,
+    promo_popups,
     platform,
     products,
     roles,
@@ -181,6 +182,7 @@ app.include_router(catalog.router, prefix=api_prefix)
 app.include_router(customers.router, prefix=api_prefix)
 app.include_router(orders.router, prefix=api_prefix)
 app.include_router(product_reviews.router, prefix=api_prefix)
+app.include_router(promo_popups.router, prefix=api_prefix)
 app.include_router(payments.router, prefix=api_prefix)
 app.include_router(dashboard.router, prefix=api_prefix)
 app.include_router(deepseek_expenses.router, prefix=api_prefix)

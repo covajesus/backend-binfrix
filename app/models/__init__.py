@@ -9,6 +9,7 @@ from app.models.slider import Slider
 from app.models.help_page import HelpPage
 from app.models.landing_page import LandingPage
 from app.models.store_settings import StoreSettings
+from app.models.promo_popup import PromoPopup
 from app.models.currency import Country, Currency
 from app.models.payment_catalog import PaymentAccountType, PaymentBank, PaymentIdentityDocument
 from app.models.product_review import ImportedProductReview, ProductReview, ProductReviewExample
@@ -44,6 +45,7 @@ __all__ = [
     "HelpPage",
     "LandingPage",
     "StoreSettings",
+    "PromoPopup",
     "Country",
     "Currency",
     "PaymentBank",

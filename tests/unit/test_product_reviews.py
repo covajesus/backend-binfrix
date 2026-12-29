@@ -80,6 +80,8 @@ def test_new_authentic_review_stays_hidden_until_approved(db):
         ProductReviewCreate(rating=5, comment="Muy suave."),
     )
     assert created.status == "pending"
+    stored = db.query(ProductReview).filter(ProductReview.id == created.id).one()
+    assert stored.testing_status_id == 0
     public = service.list_reviews(tenant.slug, product.id)
     assert public.reviews == []
     assert service.list_summaries(tenant.slug) == []
@@ -111,6 +113,7 @@ def test_published_examples_are_labeled_and_excluded_from_averages(db):
     assert len(public.reviews) == 1
     assert public.reviews[0].is_demo is True
     assert public.reviews[0].status == "example"
+    assert example.testing_status_id == 1
     assert service.list_summaries(tenant.slug) == []
 
     seed_product_review_examples(db)

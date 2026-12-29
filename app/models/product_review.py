@@ -29,6 +29,7 @@ class ProductReview(Base):
     comment: Mapped[str] = mapped_column(Text, default="", nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
     is_visible: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    testing_status_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -53,6 +54,7 @@ class ImportedProductReview(Base):
     rating: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     comment: Mapped[str] = mapped_column(Text, default="", nullable=False)
     is_visible: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    testing_status_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -77,4 +79,5 @@ class ProductReviewExample(Base):
     rating: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     comment: Mapped[str] = mapped_column(Text, default="", nullable=False)
     is_visible: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    testing_status_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

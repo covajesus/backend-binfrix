@@ -25,7 +25,9 @@ from app.schemas.payment_session import (
     PaymentSessionInitOut,
     PagoMovilConfirmIn,
 )
+from app.schemas.promo_popup import PromoPopupPublicOut
 from app.schemas.slider import StoreSliderOut
+from app.services.promo_popup_service import PromoPopupService
 from app.schemas.store_auth import (
     CustomerAccountOut,
     CustomerAuthOut,
@@ -207,6 +209,18 @@ def store_categories(tenant_slug: str, db: Session = Depends(get_db)) -> list[Ca
 def store_sliders(tenant_slug: str, db: Session = Depends(get_db)) -> list[StoreSliderOut]:
     try:
         return _service(db).list_sliders(tenant_slug)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.get("/{tenant_slug}/promo-popups", response_model=list[PromoPopupPublicOut])
+def store_promo_popups(
+    tenant_slug: str,
+    db: Session = Depends(get_db),
+) -> list[PromoPopupPublicOut]:
+    """Public promo popups with title, comment, and photo from promo_popups."""
+    try:
+        return PromoPopupService(db).list_public(tenant_slug)
     except AppError as exc:
         raise_http(exc)
 

@@ -100,6 +100,7 @@ def seed_product_review_examples(db: Session) -> int:
                         rating=sample["rating"],
                         comment=sample["comment"],
                         is_visible=False,
+                        testing_status_id=1,
                         created_at=sample["created_at"],
                     )
                 )

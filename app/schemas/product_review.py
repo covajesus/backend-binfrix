@@ -53,6 +53,7 @@ class ProductReviewAdminOut(BaseModel):
     status: str
     is_visible: bool
     is_demo: bool
+    testing_status_id: int = 0
     created_at: datetime
 
 

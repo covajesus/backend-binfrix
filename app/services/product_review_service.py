@@ -47,6 +47,7 @@ class ProductReviewRepository:
                 ProductReview.tenant_id == tenant_id,
                 ProductReview.status == PUBLIC_REVIEW_STATUS,
                 ProductReview.is_visible.is_(True),
+                ProductReview.testing_status_id == 0,
             )
             .group_by(ProductReview.product_id)
             .all()
@@ -63,6 +64,7 @@ class ProductReviewRepository:
             .filter(
                 ImportedProductReview.tenant_id == tenant_id,
                 ImportedProductReview.is_visible.is_(True),
+                ImportedProductReview.testing_status_id == 0,
             )
             .group_by(ImportedProductReview.product_id)
             .all()
@@ -85,6 +87,7 @@ class ProductReviewRepository:
                 ProductReview.product_id == product_id,
                 ProductReview.status == PUBLIC_REVIEW_STATUS,
                 ProductReview.is_visible.is_(True),
+                ProductReview.testing_status_id == 0,
             )
             .order_by(ProductReview.created_at.desc())
             .all()
@@ -97,6 +100,7 @@ class ProductReviewRepository:
                 ImportedProductReview.tenant_id == tenant_id,
                 ImportedProductReview.product_id == product_id,
                 ImportedProductReview.is_visible.is_(True),
+                ImportedProductReview.testing_status_id == 0,
             )
             .order_by(ImportedProductReview.created_at.desc())
             .all()
@@ -217,6 +221,7 @@ class ProductReviewRepository:
             comment=comment.strip(),
             status="pending",
             is_visible=False,
+            testing_status_id=0,
         )
         self.db.add(review)
         self.db.commit()
@@ -352,6 +357,7 @@ class ProductReviewService:
                     status=review.status,
                     is_visible=bool(review.is_visible),
                     is_demo=False,
+                    testing_status_id=int(review.testing_status_id or 0),
                     created_at=review.created_at,
                 )
             )
@@ -368,6 +374,7 @@ class ProductReviewService:
                     status="imported",
                     is_visible=bool(review.is_visible),
                     is_demo=False,
+                    testing_status_id=int(review.testing_status_id or 0),
                     created_at=review.created_at,
                 )
             )
@@ -384,6 +391,7 @@ class ProductReviewService:
                     status="example",
                     is_visible=bool(example.is_visible),
                     is_demo=True,
+                    testing_status_id=1 if int(example.testing_status_id or 0) == 1 else 0,
                     created_at=example.created_at,
                 )
             )
@@ -426,6 +434,7 @@ class ProductReviewService:
                 status=authentic.status,
                 is_visible=bool(authentic.is_visible),
                 is_demo=False,
+                testing_status_id=int(authentic.testing_status_id or 0),
                 created_at=authentic.created_at,
             )
 
@@ -449,6 +458,7 @@ class ProductReviewService:
                 status="imported",
                 is_visible=bool(imported.is_visible),
                 is_demo=False,
+                testing_status_id=int(imported.testing_status_id or 0),
                 created_at=imported.created_at,
             )
 
@@ -473,6 +483,7 @@ class ProductReviewService:
             status="example",
             is_visible=bool(example.is_visible),
             is_demo=True,
+            testing_status_id=1 if int(example.testing_status_id or 0) == 1 else 0,
             created_at=example.created_at,
         )
 
@@ -517,6 +528,8 @@ class ProductReviewService:
             raise AppError("La valoración debe ser un número entero del 1 al 5.") from exc
         if rating < 1 or rating > 5:
             raise AppError("La valoración debe ser un número entero del 1 al 5.")
+        if int(raw.get("testing_status_id") or 0) == 1:
+            raise AppError("Las reseñas de prueba no se importan como reseñas históricas.")
         product = self._match_product(tenant_id, raw)
         reviewed_at = _parse_review_date(raw.get("reviewed_at") or raw.get("created_at"))
         external_id = str(raw.get("external_id") or "").strip()
@@ -535,6 +548,7 @@ class ProductReviewService:
                 rating=rating,
                 comment=comment[:1200],
                 is_visible=True,
+                testing_status_id=0,
                 created_at=reviewed_at,
             )
         )

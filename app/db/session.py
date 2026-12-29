@@ -33,6 +33,7 @@ def init_db() -> None:
     from app.db.social_schema import ensure_social_tables
     from app.db.users_schema import ensure_user_columns
     from app.db.product_review_schema import ensure_product_review_columns
+    from app.db.promo_popup_schema import ensure_promo_popup_table
     from app.db.currency_seed import ensure_countries_and_currencies
     from app.db.payment_catalog_seed import ensure_payment_catalog
 
@@ -48,6 +49,7 @@ def init_db() -> None:
     ensure_catalog_featured_column()
     ensure_image_columns_capacity()
     ensure_product_review_columns()
+    ensure_promo_popup_table()
     ensure_countries_and_currencies()
     ensure_payment_catalog()
 
