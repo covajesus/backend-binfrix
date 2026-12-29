@@ -25,8 +25,13 @@ class PlatformProductOut(BaseModel):
     name: str
     description: str
     is_active: bool
+    monthly_amount: int = 0
 
     model_config = {"from_attributes": True}
+
+
+class PlatformProductPriceUpdate(BaseModel):
+    monthly_amount: int
 
 
 class LicenseOut(BaseModel):

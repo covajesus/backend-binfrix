@@ -7,7 +7,6 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.models.license import TenantLicense
 
 
@@ -28,37 +27,7 @@ def initial_monthly_period(start: date | None = None) -> tuple[date, date]:
 
 def ensure_free_monthly_license(db: Session, license_row: TenantLicense | None) -> TenantLicense | None:
     """
-    While free monthly plans are enabled, keep rolling ends_at forward
-    in one-month steps so access never drops for unpaid tenants.
+    Automatic extension is disabled so an expired license can enter
+    the grace window, close the store, and require a payment proof.
     """
-    if license_row is None:
-        return None
-
-    settings = get_settings()
-    if not settings.license_auto_renew_free:
-        return license_row
-
-    if license_row.status != "active":
-        return license_row
-
-    today = date.today()
-    changed = False
-
-    if license_row.starts_at is None:
-        license_row.starts_at = today
-        changed = True
-
-    if license_row.ends_at is None:
-        license_row.ends_at = add_calendar_month(license_row.starts_at)
-        changed = True
-
-    while license_row.ends_at is not None and license_row.ends_at < today:
-        license_row.ends_at = add_calendar_month(license_row.ends_at)
-        changed = True
-
-    if changed:
-        db.add(license_row)
-        db.commit()
-        db.refresh(license_row)
-
     return license_row

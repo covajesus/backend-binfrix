@@ -23,6 +23,7 @@ from app.routers import (
     landing_pages,
     media,
     store_pages,
+    license_account,
     licenses,
     orders,
     payments,
@@ -173,6 +174,7 @@ app.include_router(auth.router, prefix=api_prefix)
 app.include_router(roles.router, prefix=api_prefix)
 app.include_router(tenants.router, prefix=api_prefix)
 app.include_router(licenses.router, prefix=api_prefix)
+app.include_router(license_account.router, prefix=api_prefix)
 app.include_router(products.router, prefix=api_prefix)
 app.include_router(categories.router, prefix=api_prefix)
 app.include_router(catalog.router, prefix=api_prefix)

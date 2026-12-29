@@ -3,6 +3,7 @@ from app.models.catalog import CatalogProduct
 from app.models.category import Category
 from app.models.customer import Customer
 from app.models.license import TenantLicense
+from app.models.license_account import LicensePaymentProof, TenantLicenseAccount
 from app.models.order import Order
 from app.models.payment import Payment
 from app.models.slider import Slider
@@ -36,6 +37,8 @@ __all__ = [
     "TenantMembership",
     "PlatformProduct",
     "TenantLicense",
+    "TenantLicenseAccount",
+    "LicensePaymentProof",
     "Category",
     "CatalogProduct",
     "Customer",

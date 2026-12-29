@@ -99,6 +99,36 @@ def store_tls_allow(domain: str = "", db: Session = Depends(get_db)) -> dict:
     return {"ok": True, "domain": domain}
 
 
+@router.get("/by-id/{tenant_id}/availability")
+def store_availability_by_id(tenant_id: str, db: Session = Depends(get_db)) -> dict:
+    from app.services.license_account_service import LicenseAccountService
+
+    try:
+        return LicenseAccountService(db).availability_for_id(tenant_id).model_dump()
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.get("/by-host/{hostname}/availability")
+def store_availability_by_host(hostname: str, db: Session = Depends(get_db)) -> dict:
+    from app.services.license_account_service import LicenseAccountService
+
+    try:
+        return LicenseAccountService(db).availability_for_host(hostname).model_dump()
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.get("/{tenant_slug}/availability")
+def store_availability(tenant_slug: str, db: Session = Depends(get_db)) -> dict:
+    from app.services.license_account_service import LicenseAccountService
+
+    try:
+        return LicenseAccountService(db).availability_for_slug(tenant_slug).model_dump()
+    except AppError as exc:
+        raise_http(exc)
+
+
 @router.get("/{tenant_slug}/info")
 def store_info(tenant_slug: str, db: Session = Depends(get_db)) -> dict:
     try:

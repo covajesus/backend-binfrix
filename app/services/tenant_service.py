@@ -81,19 +81,9 @@ class TenantService(BaseService):
         return self.repo.refresh(tenant)
 
     def _tenant_user_limit(self, tenant_id: str) -> int:
-        licenses = (
-            self.db.query(TenantLicense)
-            .filter(TenantLicense.tenant_id == tenant_id)
-            .all()
-        )
-        active_limits = [
-            row.max_users or max_users_for_plan(row.plan)
-            for row in licenses
-            if is_tenant_license_active(ensure_free_monthly_license(self.db, row))
-        ]
-        if not active_limits:
-            return 1
-        return max(active_limits)
+        from app.services.license_account_service import LicenseAccountService
+
+        return LicenseAccountService(self.db).user_limit_for_tenant(tenant_id)
 
     def _membership_out(self, membership: TenantMembership) -> TenantUserOut:
         return TenantUserOut(

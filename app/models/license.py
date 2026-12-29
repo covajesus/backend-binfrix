@@ -24,6 +24,7 @@ class TenantLicense(Base):
     starts_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     ends_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     max_users: Mapped[int | None] = mapped_column(nullable=True)
+    monthly_amount: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     tenant: Mapped["Tenant"] = relationship(back_populates="licenses")

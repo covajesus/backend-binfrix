@@ -43,6 +43,12 @@ class StoreService(BaseService):
         if license_row is None:
             raise ForbiddenError("Tienda sin licencia ecommerce activa")
 
+        from app.services.license_account_service import LicenseAccountService
+
+        availability = LicenseAccountService(self.db).availability_for_slug(tenant.slug)
+        if availability.closed:
+            raise ForbiddenError(availability.message)
+
         return tenant
 
     def get_store_info(self, tenant_slug: str) -> dict:

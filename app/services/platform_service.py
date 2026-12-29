@@ -140,7 +140,9 @@ class ProductService(BaseService):
     def _is_product_licensed(self, product_id: str, license_map: dict[str, TenantLicense]) -> bool:
         if self.user.is_superadmin:
             return True
-        return is_tenant_license_active(license_map.get(product_id))
+        from app.utils.license_access import is_license_usable
+
+        return is_license_usable(license_map.get(product_id))
 
     def list_products(self) -> list[ProductOut]:
         products = (

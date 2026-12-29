@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, String, Text
+from sqlalchemy import Boolean, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -13,5 +13,6 @@ class PlatformProduct(Base):
     name: Mapped[str] = mapped_column(String(255))
     description: Mapped[str] = mapped_column(Text, default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    monthly_amount: Mapped[int] = mapped_column(Integer, default=0)
 
     licenses: Mapped[list["TenantLicense"]] = relationship(back_populates="platform_product")

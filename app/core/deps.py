@@ -122,4 +122,44 @@ def get_tenant_context(
     if membership is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sin acceso al tenant")
 
+    from app.services.license_account_service import LicenseAccountService
+
+    if LicenseAccountService(db).admin_is_locked(tenant.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="La licencia está vencida o la cuenta está en desvinculación.",
+        )
+
+    return TenantContext(user=user, tenant=tenant, role=membership.role)
+
+
+def get_tenant_context_allow_locked(
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-ID"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TenantContext:
+    """Tenant context for license billing screens, including locked accounts."""
+    if not x_tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Header X-Tenant-ID requerido",
+        )
+
+    tenant = db.query(Tenant).filter(
+        (Tenant.id == x_tenant_id) | (Tenant.slug == x_tenant_id)
+    ).first()
+    if tenant is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant no encontrado")
+
+    if user.is_superadmin or is_platform_admin(get_platform_role_slug(user, db)):
+        return TenantContext(user=user, tenant=tenant, role="admin")
+
+    membership = (
+        db.query(TenantMembership)
+        .filter(TenantMembership.tenant_id == tenant.id, TenantMembership.user_id == user.id)
+        .first()
+    )
+    if membership is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sin acceso al tenant")
+
     return TenantContext(user=user, tenant=tenant, role=membership.role)

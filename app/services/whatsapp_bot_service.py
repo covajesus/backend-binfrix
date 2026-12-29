@@ -129,6 +129,11 @@ class WhatsAppBotService(BaseService):
         self._first_reply = False
 
     def reply_to_conversations(self, conversation_ids: list[str]) -> int:
+        from app.services.license_account_service import LicenseAccountService
+
+        account = LicenseAccountService(self.db)
+        if account.store_is_closed(self.tenant_id):
+            return self._reply_store_closed(conversation_ids, account.closed_chat_message(self.tenant_id))
         row = self._settings()
         if not self._bot_ready(row):
             return 0
@@ -140,6 +145,30 @@ class WhatsAppBotService(BaseService):
             except Exception:
                 logger.exception(
                     "WhatsApp bot failed tenant=%s conversation=%s",
+                    self.tenant_id,
+                    conversation_id,
+                )
+                self.db.rollback()
+        return replied
+
+    def _reply_store_closed(self, conversation_ids: list[str], text: str) -> int:
+        """Tell inbound chats the store is closed. Comments stay unanswered."""
+        replied = 0
+        for conversation_id in conversation_ids:
+            try:
+                conversation = self._load_conversation(conversation_id)
+                if conversation is None:
+                    continue
+                if getattr(conversation, "thread_type", "message") == "comment":
+                    continue
+                history = self._history(conversation.id)
+                if not history or history[-1]["role"] != "user":
+                    continue
+                self.inbox.reply_as_bot(conversation.id, text)
+                replied += 1
+            except Exception:
+                logger.exception(
+                    "Closed-store reply failed tenant=%s conversation=%s",
                     self.tenant_id,
                     conversation_id,
                 )

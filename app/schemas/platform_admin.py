@@ -39,6 +39,7 @@ class PlatformLicenseOut(BaseModel):
     starts_at: date | None = None
     ends_at: date | None = None
     max_users: int | None = None
+    monthly_amount: int = 0
 
 
 class PlatformLicenseCreate(BaseModel):
@@ -49,6 +50,7 @@ class PlatformLicenseCreate(BaseModel):
     starts_at: date | None = None
     ends_at: date | None = None
     max_users: int | None = None
+    monthly_amount: int = 0
 
 
 class PlatformLicenseUpdate(BaseModel):
@@ -57,3 +59,4 @@ class PlatformLicenseUpdate(BaseModel):
     starts_at: date | None = None
     ends_at: date | None = None
     max_users: int | None = None
+    monthly_amount: int | None = None

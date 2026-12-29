@@ -251,6 +251,7 @@ class PlatformAdminService(BaseService):
                 starts_at=row.starts_at,
                 ends_at=row.ends_at,
                 max_users=row.max_users,
+                monthly_amount=int(row.monthly_amount or 0),
             )
             for row in rows
         ]
@@ -285,6 +286,7 @@ class PlatformAdminService(BaseService):
             starts_at=payload.starts_at,
             ends_at=payload.ends_at,
             max_users=max_users,
+            monthly_amount=max(int(payload.monthly_amount or 0), 0),
         )
         self.db.add(license_row)
         self.commit()
@@ -309,6 +311,7 @@ class PlatformAdminService(BaseService):
             starts_at=license_row.starts_at,
             ends_at=license_row.ends_at,
             max_users=license_row.max_users,
+            monthly_amount=int(license_row.monthly_amount or 0),
         )
 
     def update_license(self, license_id: str, payload: PlatformLicenseUpdate) -> PlatformLicenseOut:
@@ -349,6 +352,7 @@ class PlatformAdminService(BaseService):
             starts_at=license_row.starts_at,
             ends_at=license_row.ends_at,
             max_users=license_row.max_users,
+            monthly_amount=int(license_row.monthly_amount or 0),
         )
 
     def delete_license(self, license_id: str) -> None:
@@ -365,3 +369,15 @@ class PlatformAdminService(BaseService):
             .order_by(PlatformProduct.name)
             .all()
         )
+
+    def update_platform_product_price(self, product_id: str, monthly_amount: int) -> PlatformProduct:
+        """Set the monthly license price for one platform product."""
+        product = self.db.get(PlatformProduct, product_id)
+        if product is None:
+            raise NotFoundError("Producto Binfrix no encontrado")
+        if monthly_amount < 0:
+            raise AppError("El precio no puede ser negativo")
+        product.monthly_amount = int(monthly_amount)
+        self.commit()
+        self.db.refresh(product)
+        return product
