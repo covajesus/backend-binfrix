@@ -394,27 +394,26 @@ class ProductReviewService:
         return rows
 
     def assign_customer(self, review_id: str, customer_id: str) -> ProductReviewAdminOut:
-        """Attach a real customer to a non-test review. Review text stays unchanged."""
+        """Attach a customer to a test review. Review text stays unchanged."""
         tenant_id = self._require_tenant()
         review = self.repo.get_authentic(tenant_id, review_id)
         if review is None:
             raise NotFoundError("Reseña no encontrada")
-        if int(review.testing_status_id or 0) != 0:
-            raise AppError("Solo una reseña con testing_status_id 0 puede recibir customer_id.")
+        if int(review.testing_status_id or 0) != 1:
+            raise AppError("Solo una reseña con testing_status_id 1 puede recibir customer_id.")
         customer = self.repo.get_customer(tenant_id, str(customer_id or "").strip())
         if customer is None:
             raise NotFoundError("Cliente no encontrado")
-        if int(customer.testing_status_id or 0) != 0:
-            raise AppError("Solo un cliente con testing_status_id 0 puede asignarse a esa reseña.")
         review.customer_id = customer.id
         review.customer_name = _customer_display_name(customer)
         self.repo.save()
         self.repo.db.refresh(review)
         titles = self.repo.product_titles(tenant_id)
         customers = self.repo.customers_by_id(tenant_id)
+        testing = int(review.testing_status_id or 0) == 1
         return ProductReviewAdminOut(
             id=review.id,
-            kind="authentic",
+            kind="test" if testing else "authentic",
             product_id=review.product_id,
             product_title=titles.get(review.product_id, ""),
             customer_id=review.customer_id,
@@ -423,8 +422,8 @@ class ProductReviewService:
             comment=review.comment,
             status_id=int(review.status_id or 0),
             is_visible=bool(review.is_visible),
-            is_demo=False,
-            testing_status_id=0,
+            is_demo=testing,
+            testing_status_id=1 if testing else 0,
             created_at=review.created_at,
         )
 

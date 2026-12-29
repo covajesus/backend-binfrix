@@ -22,7 +22,7 @@ SERVER_INSTRUCTIONS = (
     "Use import_customers with testing_status_id 0 only for real names, emails, and phones "
     "from the merchant's records. Fake or test customers can be loaded with testing_status_id 1. "
     "Never delete or rewrite existing customers. "
-    "Use assign_review_customer only when the review and the customer both have testing_status_id 0."
+    "Use assign_review_customer only when the product review has testing_status_id 1."
 )
 
 

@@ -109,8 +109,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "name": "assign_review_customer",
         "description": (
             "Set customer_id on one product review. Allowed only when the review has "
-            "testing_status_id 0 and the customer has testing_status_id 0. "
-            "The displayed author name then comes from that customer. "
+            "testing_status_id 1. The displayed author name then comes from that customer. "
             "Review text is not changed."
         ),
         "inputSchema": {
@@ -215,7 +214,7 @@ class ReviewImportMcpService(BaseService):
         }
 
     def assign_review_customer(self, review_id: str, customer_id: str) -> dict[str, Any]:
-        """Attach a customer_id to a review whose testing_status_id is 0."""
+        """Attach a customer_id to a review whose testing_status_id is 1."""
         if not review_id or not customer_id:
             return {"error": "review_id and customer_id are required"}
         row = self.reviews.assign_customer(review_id, customer_id)
