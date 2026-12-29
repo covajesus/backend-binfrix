@@ -1,0 +1,144 @@
+"""Moderation, visibility, and labeled demonstration reviews."""
+
+from datetime import date
+
+import pytest
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import sessionmaker
+
+import app.models  # noqa: F401
+from app.db.base import Base
+from app.db.product_review_example_seed import seed_product_review_examples
+from app.models.catalog import CatalogProduct
+from app.models.customer import Customer
+from app.models.order import Order
+from app.models.product_review import ProductReview, ProductReviewExample
+from app.models.tenant import Tenant
+from app.schemas.product_review import ProductReviewCreate, ProductReviewVisibilityUpdate
+from app.services.product_review_service import ProductReviewService
+
+
+@pytest.fixture()
+def db():
+    engine = create_engine("sqlite://")
+
+    @event.listens_for(engine, "connect")
+    def _fk_on(dbapi_connection, _record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine)()
+    yield session
+    session.close()
+    Base.metadata.drop_all(engine)
+
+
+def _tenant_graph(db):
+    tenant = Tenant(id="tenant-1", name="Comfy", slug="comfy", status="active")
+    db.add(tenant)
+    db.flush()
+    product = CatalogProduct(
+        id="prod-1",
+        tenant_id=tenant.id,
+        sku="SKU-1",
+        title="Edredones de Algodón",
+        price=1000,
+    )
+    customer = Customer(
+        id="cust-1",
+        tenant_id=tenant.id,
+        first_name="Ana",
+        last_name="Lopez",
+        email="ana@example.com",
+        created_at=date(2026, 1, 1),
+    )
+    order = Order(
+        id="order-1",
+        tenant_id=tenant.id,
+        customer_id=customer.id,
+        order_number="1001",
+        customer_name="Ana Lopez",
+        customer_email="ana@example.com",
+        items=[{"product_id": product.id, "quantity": 1}],
+        total=1000,
+        created_at=date(2026, 1, 2),
+    )
+    db.add_all([product, customer, order])
+    db.commit()
+    return tenant, product, customer
+
+
+def test_new_authentic_review_stays_hidden_until_approved(db):
+    tenant, product, customer = _tenant_graph(db)
+    service = ProductReviewService(db, tenant_id=tenant.id)
+    created = service.create_review(
+        tenant.slug,
+        product.id,
+        customer,
+        ProductReviewCreate(rating=5, comment="Muy suave."),
+    )
+    assert created.status == "pending"
+    public = service.list_reviews(tenant.slug, product.id)
+    assert public.reviews == []
+    assert service.list_summaries(tenant.slug) == []
+
+    service.update_visibility(
+        created.id,
+        ProductReviewVisibilityUpdate(status="approved", is_visible=True),
+    )
+    public = service.list_reviews(tenant.slug, product.id)
+    assert len(public.reviews) == 1
+    assert public.reviews[0].is_demo is False
+    assert public.reviews[0].comment == "Muy suave."
+    summaries = service.list_summaries(tenant.slug)
+    assert summaries[0].review_count == 1
+    assert summaries[0].rating_average == 5
+
+
+def test_published_examples_are_labeled_and_excluded_from_averages(db):
+    tenant, product, _customer = _tenant_graph(db)
+    inserted = seed_product_review_examples(db)
+    assert inserted == 5
+    example = db.query(ProductReviewExample).filter(ProductReviewExample.product_id == product.id).first()
+    original_comment = example.comment
+    service = ProductReviewService(db, tenant_id=tenant.id)
+    assert service.list_reviews(tenant.slug, product.id).reviews == []
+
+    service.update_visibility(example.id, ProductReviewVisibilityUpdate(is_visible=True))
+    public = service.list_reviews(tenant.slug, product.id)
+    assert len(public.reviews) == 1
+    assert public.reviews[0].is_demo is True
+    assert public.reviews[0].status == "example"
+    assert service.list_summaries(tenant.slug) == []
+
+    seed_product_review_examples(db)
+    db.refresh(example)
+    assert example.comment == original_comment
+    assert db.query(ProductReview).count() == 0
+    assert db.query(ProductReviewExample).count() == 5
+
+
+def test_visibility_patch_does_not_change_authentic_comment(db):
+    tenant, product, customer = _tenant_graph(db)
+    review = ProductReview(
+        tenant_id=tenant.id,
+        product_id=product.id,
+        customer_id=customer.id,
+        customer_name="Ana Lopez",
+        rating=4,
+        comment="Texto original",
+        status="approved",
+        is_visible=True,
+    )
+    db.add(review)
+    db.commit()
+    service = ProductReviewService(db, tenant_id=tenant.id)
+    updated = service.update_visibility(review.id, ProductReviewVisibilityUpdate(is_visible=False))
+    db.refresh(review)
+    assert updated.comment == "Texto original"
+    assert review.comment == "Texto original"
+    assert review.rating == 4
+    assert review.is_visible is False
+    assert service.list_reviews(tenant.slug, product.id).reviews == []

@@ -26,6 +26,7 @@ from app.routers import (
     licenses,
     orders,
     payments,
+    product_reviews,
     platform,
     products,
     roles,
@@ -66,6 +67,9 @@ async def lifespan(_: FastAPI):
         db = SessionLocal()
         try:
             seed_database(db)
+            from app.db.product_review_example_seed import seed_product_review_examples
+
+            seed_product_review_examples(db)
         finally:
             db.close()
         logger.info("Base de datos lista")
@@ -176,6 +180,7 @@ app.include_router(categories.router, prefix=api_prefix)
 app.include_router(catalog.router, prefix=api_prefix)
 app.include_router(customers.router, prefix=api_prefix)
 app.include_router(orders.router, prefix=api_prefix)
+app.include_router(product_reviews.router, prefix=api_prefix)
 app.include_router(payments.router, prefix=api_prefix)
 app.include_router(dashboard.router, prefix=api_prefix)
 app.include_router(deepseek_expenses.router, prefix=api_prefix)

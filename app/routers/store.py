@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
-from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
+from fastapi.responses import PlainTextResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError, raise_http
@@ -234,9 +234,11 @@ def store_help_page(
 @router.get("/{tenant_slug}/review-summaries", response_model=list[ProductReviewSummaryOut])
 def store_review_summaries(
     tenant_slug: str,
+    response: Response,
     db: Session = Depends(get_db),
 ) -> list[ProductReviewSummaryOut]:
-    """Average verified-buyer rating for each product that already has reviews."""
+    """Average approved visible verified-buyer rating for each product that already has reviews."""
+    response.headers["Cache-Control"] = "no-store"
     try:
         return ProductReviewService(db).list_summaries(tenant_slug)
     except AppError as exc:
@@ -280,9 +282,11 @@ def store_catalog_item(
 def store_product_reviews(
     tenant_slug: str,
     item_id: str,
+    response: Response,
     db: Session = Depends(get_db),
     customer: Customer | None = Depends(get_optional_store_customer),
 ) -> ProductReviewsResponse:
+    response.headers["Cache-Control"] = "no-store"
     try:
         return ProductReviewService(db).list_reviews(tenant_slug, item_id, customer)
     except AppError as exc:

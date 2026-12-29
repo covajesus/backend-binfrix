@@ -1,8 +1,11 @@
-"""DTOs for verified-buyer product reviews."""
+"""DTOs for verified-buyer product reviews and labeled demonstration examples."""
 
 from datetime import datetime
 
 from pydantic import BaseModel, Field
+
+
+ALLOWED_REVIEW_STATUSES = ("pending", "approved", "rejected")
 
 
 class ProductReviewCreate(BaseModel):
@@ -17,6 +20,8 @@ class ProductReviewOut(BaseModel):
     rating: int
     comment: str
     created_at: datetime
+    is_demo: bool = False
+    status: str = "approved"
 
     model_config = {"from_attributes": True}
 
@@ -33,3 +38,26 @@ class ProductReviewSummaryOut(BaseModel):
     product_id: str
     rating_average: float = 0
     review_count: int = 0
+
+
+class ProductReviewAdminOut(BaseModel):
+    """Admin row for one authentic review or one demonstration example."""
+
+    id: str
+    kind: str
+    product_id: str
+    product_title: str = ""
+    author_name: str
+    rating: int
+    comment: str
+    status: str
+    is_visible: bool
+    is_demo: bool
+    created_at: datetime
+
+
+class ProductReviewVisibilityUpdate(BaseModel):
+    """Admin-only visibility and moderation patch. Review text is not accepted."""
+
+    status: str | None = None
+    is_visible: bool | None = None

@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -27,4 +27,30 @@ class ProductReview(Base):
     customer_name: Mapped[str] = mapped_column(String(160), default="", nullable=False)
     rating: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     comment: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
+    is_visible: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ProductReviewExample(Base):
+    """Labeled demonstration review stored separately from verified-buyer reviews."""
+
+    __tablename__ = "product_review_examples"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "product_id",
+            "sample_key",
+            name="uq_product_review_example_sample",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), index=True)
+    product_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    sample_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(160), default="", nullable=False)
+    rating: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    comment: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    is_visible: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
