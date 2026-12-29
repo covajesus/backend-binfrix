@@ -68,6 +68,7 @@ class PaymentService(BaseService):
             method=payload.method,
             status=payload.status,
             transaction_ref=payload.transaction_ref,
+            proof_url=payload.proof_url,
             notes=payload.notes,
             paid_at=paid_at,
             created_at=today(),

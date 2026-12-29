@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Form, Request, status
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
@@ -40,6 +40,7 @@ from app.schemas.custom_storefront_template import CustomStorefrontTemplatePubli
 from app.schemas.payment import PaymentOut
 from app.services.custom_storefront_template_service import CustomStorefrontTemplateService
 from app.services.payment_gateway_service import PaymentGatewayService
+from app.services.payment_proof_service import PaymentProofService
 from app.services.store_customer_service import StoreCustomerService
 from app.services.store_service import StoreService
 
@@ -302,6 +303,30 @@ def store_create_order(
 ) -> OrderOut:
     try:
         return _service(db).create_order(tenant_slug, payload, customer)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.post(
+    "/{tenant_slug}/orders/{order_id}/payment-proof",
+    response_model=OrderOut,
+)
+async def store_upload_payment_proof(
+    tenant_slug: str,
+    order_id: str,
+    file: UploadFile = File(...),
+    customer_email: str = Form(""),
+    db: Session = Depends(get_db),
+) -> OrderOut:
+    """Public checkout upload of a bank-transfer receipt."""
+    try:
+        content = await file.read()
+        return PaymentProofService(db).attach_proof(
+            tenant_slug,
+            order_id,
+            content,
+            customer_email,
+        )
     except AppError as exc:
         raise_http(exc)
 

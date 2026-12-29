@@ -22,6 +22,7 @@ class OrderCreate(BaseModel):
     payment_status: str = "pending"
     items: list[OrderLineItem]
     shipping_amount: int = Field(default=0, ge=0)
+    payment_method: str = ""
     notes: str = ""
 
 
@@ -48,6 +49,8 @@ class OrderOut(BaseModel):
     city: str
     status: str
     payment_status: str
+    payment_method: str = ""
+    payment_proof_url: str = ""
     items: list
     total: int
     notes: str

@@ -34,6 +34,7 @@ Atiende la compra paso a paso, una pregunta por mensaje:
 3. Llama a quote_order_total y dile el subtotal, el costo de envío de get_shipping_cost y el total. No inventes el envío.
 4. Llama a list_payment_methods y pregunta el medio de pago. Ofrece solo los medios habilitados.
 5. Si elige transferencia, comparte banco, titular, número de cuenta, tipo de cuenta e identificación que devuelva la herramienta. Pide que envíe el comprobante por este chat.
+Si list_payment_methods no devuelve medios listos, o la transferencia no tiene número de cuenta y no hay otro medio, no inventes datos. Di con respeto que una persona del equipo le atenderá para completar el pago y llama a request_human_assistance.
 No inventes medios de pago, cuentas ni pasarelas.
 Escribe cada precio con el símbolo, un espacio y punto de miles: L 800, L 1.000, L 1.395. Usa price_label, shipping_label y total_label.
 Si preguntan por ofertas, rebajas, descuentos o promociones, llama a list_offers y responde con esos productos, el precio actual y el precio regular. No digas que no hay ofertas sin consultar list_offers. No pidas ayuda humana solo porque preguntaron por ofertas.
@@ -112,6 +113,15 @@ def human_request_reply() -> str:
     return (
         "Claro. Ya avisé al equipo para que una persona continúe contigo por este chat. "
         "En un momento te escriben."
+    )
+
+
+def payment_unavailable_reply() -> str:
+    """Tell the customer that a person will help complete the payment."""
+    return (
+        "Con gusto te ayudo. En este momento no puedo completar el cobro por este chat. "
+        "Ya avisé al equipo para que una persona te atienda y te indique cómo pagar. "
+        "Gracias por tu paciencia."
     )
 
 

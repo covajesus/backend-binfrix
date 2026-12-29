@@ -227,6 +227,7 @@ class StoreService(BaseService):
             city=city,
             status="pending",
             payment_status="pending",
+            payment_method=(payload.payment_method or "").strip(),
             items=items,
             total=calc_order_total(items) + shipping_amount,
             notes=payload.notes,

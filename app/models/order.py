@@ -26,6 +26,8 @@ class Order(Base):
     city: Mapped[str] = mapped_column(String(120), default="")
     status: Mapped[str] = mapped_column(String(30), default="pending")
     payment_status: Mapped[str] = mapped_column(String(30), default="pending")
+    payment_method: Mapped[str] = mapped_column(String(30), default="")
+    payment_proof_url: Mapped[str] = mapped_column(String(1024), default="")
     items: Mapped[list] = mapped_column(JSON, default=list)
     total: Mapped[int] = mapped_column(Integer, default=0)
     notes: Mapped[str] = mapped_column(Text, default="")

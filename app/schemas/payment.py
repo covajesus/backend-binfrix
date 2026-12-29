@@ -11,6 +11,7 @@ class PaymentCreate(BaseModel):
     method: str = "webpay"
     status: str = "pending"
     transaction_ref: str = ""
+    proof_url: str = ""
     paid_at: date | None = None
     notes: str = ""
 
@@ -23,6 +24,7 @@ class PaymentUpdate(BaseModel):
     method: str | None = None
     status: str | None = None
     transaction_ref: str | None = None
+    proof_url: str | None = None
     paid_at: date | None = None
     notes: str | None = None
 
@@ -37,6 +39,7 @@ class PaymentOut(BaseModel):
     method: str
     status: str
     transaction_ref: str
+    proof_url: str = ""
     notes: str
     paid_at: date | None
     created_at: date

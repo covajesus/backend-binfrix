@@ -31,6 +31,7 @@ from app.utils.whatsapp_bot import (
     is_audio_message,
     is_payment_proof_message,
     payment_proof_reply,
+    payment_unavailable_reply,
     requests_human,
     unknown_reply,
     with_greeting,
@@ -45,6 +46,7 @@ FALLBACK_REPLY = unknown_reply()
 HANDOFF_UNKNOWN = "unknown"
 HANDOFF_HUMAN = "human_requested"
 HANDOFF_PAYMENT = "payment_proof"
+HANDOFF_PAYMENT_UNAVAILABLE = "payment_unavailable"
 
 FAQ_SEARCH_TOOL: dict[str, Any] = {
     "type": "function",
@@ -96,8 +98,12 @@ HUMAN_ASSISTANCE_TOOL: dict[str, Any] = {
             "properties": {
                 "reason": {
                     "type": "string",
-                    "enum": [HANDOFF_UNKNOWN, HANDOFF_HUMAN],
-                    "description": "unknown if the answer is not available; human_requested if the customer asked for a person.",
+                    "enum": [HANDOFF_UNKNOWN, HANDOFF_HUMAN, HANDOFF_PAYMENT_UNAVAILABLE],
+                    "description": (
+                        "unknown if the answer is not available; "
+                        "human_requested if the customer asked for a person; "
+                        "payment_unavailable if checkout cannot be completed in chat."
+                    ),
                 }
             },
             "required": ["reason"],
@@ -273,7 +279,7 @@ class WhatsAppBotService(BaseService):
             result = self.config.search_faqs(str(arguments.get("query") or ""))
         elif name == "request_human_assistance":
             reason = str(arguments.get("reason") or HANDOFF_UNKNOWN).strip()
-            if reason not in {HANDOFF_UNKNOWN, HANDOFF_HUMAN}:
+            if reason not in {HANDOFF_UNKNOWN, HANDOFF_HUMAN, HANDOFF_PAYMENT_UNAVAILABLE}:
                 reason = HANDOFF_UNKNOWN
             self._pending_handoff = reason
             result: dict[str, Any] = {"ok": True, "handoff": reason}
@@ -284,6 +290,12 @@ class WhatsAppBotService(BaseService):
             if name in CATALOG_TOOL_NAMES:
                 self._announce_catalog_lookup(conversation_id)
             result = self.store_tools.call_tool(name, arguments)
+            if name == "list_payment_methods" and result.get("needs_human"):
+                self._pending_handoff = HANDOFF_PAYMENT_UNAVAILABLE
+                result = {
+                    **result,
+                    "customer_reply": payment_unavailable_reply(),
+                }
         return {
             "role": "tool",
             "tool_call_id": str(call.get("id") or ""),

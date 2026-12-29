@@ -123,7 +123,15 @@ def test_mcp_lists_payment_methods_for_the_token_tenant(db):
         "tenant-a",
         "comfy",
         "CL",
-        {"CL": {"transfer": {"enabled": True, "environment": "sandbox"}}},
+        {
+            "CL": {
+                "transfer": {
+                    "enabled": True,
+                    "environment": "sandbox",
+                    "account_number": "998877",
+                }
+            }
+        },
     )
     service = StoreMcpService(db, "tenant-a")
 
@@ -145,3 +153,19 @@ def test_mcp_lists_payment_methods_for_the_token_tenant(db):
     assert "list_payment_methods" in names
     assert "get_product_images" in names
     assert "transfer" in called["result"]["content"][0]["text"]
+
+
+def test_transfer_without_account_asks_for_human_help(db):
+    _seed_payments(
+        db,
+        "tenant-a",
+        "comfy",
+        "CL",
+        {"CL": {"transfer": {"enabled": True, "environment": "sandbox"}}},
+    )
+
+    result = PaymentMethodsMcpService(db, "tenant-a").list_payment_methods()
+
+    assert result["methods"] == []
+    assert result["needs_human"] is True
+    assert result["handoff_reason"] == "payment_unavailable"

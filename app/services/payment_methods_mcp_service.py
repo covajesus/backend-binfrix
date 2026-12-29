@@ -75,19 +75,29 @@ class PaymentMethodsMcpService(BaseService):
             if not isinstance(config, dict) or not config.get("enabled"):
                 continue
             enabled.append(self._public_method(method_id, config, row))
-        return {
+        ready = [item for item in enabled if item.get("ready")]
+        payload: dict[str, Any] = {
             "tenant_scoped": True,
             "payment_country": country,
-            "count": len(enabled),
-            "methods": enabled,
+            "count": len(ready),
+            "methods": ready,
             "checkout_url": self._checkout_url(row),
         }
+        if not ready:
+            payload["needs_human"] = True
+            payload["handoff_reason"] = "payment_unavailable"
+            payload["message"] = (
+                "No hay un medio de pago listo para compartir con el cliente. "
+                "Indica con respeto que una persona del equipo le atenderá para completar el pago."
+            )
+        return payload
 
     def _public_method(self, method_id: str, config: dict[str, Any], row: StoreSettings) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "id": method_id,
             "label": METHOD_LABELS.get(method_id, method_id),
             "environment": str(config.get("environment") or "sandbox"),
+            "ready": True,
         }
         if method_id == "pago_movil":
             payload["bank"] = str(config.get("bank") or "")
@@ -109,8 +119,10 @@ class PaymentMethodsMcpService(BaseService):
             payload["account_number"] = str(config.get("account_number") or "")
             payload["account_type"] = str(config.get("account_type") or "")
             payload["identity_number"] = str(config.get("identity_number") or "")
+            payload["ready"] = bool(payload["account_number"].strip())
             payload["note"] = (
                 "Comparte estos datos para la transferencia. "
+                "Pide que envíe el comprobante por este chat. "
                 "El pedido queda pendiente hasta verificar el comprobante."
             )
         return payload

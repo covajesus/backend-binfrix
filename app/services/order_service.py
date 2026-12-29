@@ -39,6 +39,7 @@ class OrderService(BaseService):
             city=payload.city,
             status=payload.status,
             payment_status=payload.payment_status,
+            payment_method=(payload.payment_method or "").strip(),
             items=items,
             total=calc_order_total(items),
             notes=payload.notes,
