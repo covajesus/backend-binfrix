@@ -10,6 +10,16 @@ ALLOWED_LOCALES = frozenset({"es", "en"})
 ALLOWED_PAYMENT_GATEWAY_ENVIRONMENTS = frozenset({"sandbox", "production"})
 ALLOWED_PAYMENT_COUNTRIES = frozenset({"CL", "VE", "CO", "HN"})
 ALLOWED_BILLING_COUNTRIES = frozenset({"CL", "CO", "PE", "VE"})
+ALLOWED_PROMO_POPUP_POSITIONS = frozenset(
+    {"bottom-left", "bottom-right", "top-left", "top-right"}
+)
+DEFAULT_PROMO_POPUP_MESSAGES = [
+    "🔥 Nuestra selección de hoy.",
+    "🛍️ Descubre este producto.",
+    "❤️ Un favorito de nuestro equipo.",
+    "✨ Dale un nuevo estilo a tu habitación.",
+    "👀 ¿Ya viste {product}?",
+]
 
 
 class SocialLink(BaseModel):
@@ -91,6 +101,12 @@ class StoreSettingsUpdate(BaseModel):
     currency_id: str | None = None
     payment_methods: dict | None = None
     shipping_amount: int | None = Field(default=None, ge=0)
+    promo_popup_enabled: bool | None = None
+    promo_popup_duration_seconds: int | None = Field(default=None, ge=3, le=20)
+    promo_popup_interval_min_seconds: int | None = Field(default=None, ge=10, le=120)
+    promo_popup_interval_max_seconds: int | None = Field(default=None, ge=10, le=180)
+    promo_popup_position: str | None = None
+    promo_popup_messages: list[str] | None = None
     billing_enabled: bool | None = None
     billing_country: str | None = None
     billing_provider: str | None = None
@@ -186,6 +202,12 @@ class StoreSettingsOut(BaseModel):
     currency_decimals: int = 0
     payment_methods: dict = Field(default_factory=dict)
     shipping_amount: int = 4990
+    promo_popup_enabled: bool = True
+    promo_popup_duration_seconds: int = 6
+    promo_popup_interval_min_seconds: int = 20
+    promo_popup_interval_max_seconds: int = 45
+    promo_popup_position: str = "bottom-left"
+    promo_popup_messages: list[str] = Field(default_factory=lambda: list(DEFAULT_PROMO_POPUP_MESSAGES))
     billing_enabled: bool = False
     billing_country: str = "CL"
     billing_provider: str = ""
@@ -240,3 +262,9 @@ class StoreSettingsPublicOut(BaseModel):
     currency_decimals: int = 0
     payment_methods: dict = Field(default_factory=dict)
     shipping_amount: int = 4990
+    promo_popup_enabled: bool = True
+    promo_popup_duration_seconds: int = 6
+    promo_popup_interval_min_seconds: int = 20
+    promo_popup_interval_max_seconds: int = 45
+    promo_popup_position: str = "bottom-left"
+    promo_popup_messages: list[str] = Field(default_factory=lambda: list(DEFAULT_PROMO_POPUP_MESSAGES))

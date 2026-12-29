@@ -17,8 +17,10 @@ from app.schemas.store_settings import (
     ALLOWED_LOCALES,
     ALLOWED_PAYMENT_COUNTRIES,
     ALLOWED_PAYMENT_GATEWAY_ENVIRONMENTS,
+    ALLOWED_PROMO_POPUP_POSITIONS,
     ALLOWED_SOCIAL_IDS,
     ALLOWED_STOREFRONT_TEMPLATES,
+    DEFAULT_PROMO_POPUP_MESSAGES,
     StoreSettingsOut,
     StoreSettingsPublicOut,
     StoreSettingsUpdate,
@@ -71,6 +73,28 @@ def _whatsapp_href(phone: str) -> str:
 
 def _whatsapp_token_configured(row: StoreSettings) -> bool:
     return bool((getattr(row, "whatsapp_meta_access_token", None) or "").strip())
+
+
+def _clamp_int(value, fallback: int, minimum: int, maximum: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = fallback
+    return max(minimum, min(maximum, number))
+
+
+def _promo_popup_position(value) -> str:
+    position = str(value or "").strip().lower()
+    if position in ALLOWED_PROMO_POPUP_POSITIONS:
+        return position
+    return "bottom-left"
+
+
+def _promo_popup_messages(value) -> list[str]:
+    """Return configured promotional lines, or the default catalog messages."""
+    rows = value if isinstance(value, list) else []
+    messages = [str(item).strip() for item in rows if str(item).strip()]
+    return messages or list(DEFAULT_PROMO_POPUP_MESSAGES)
 
 
 def _whatsapp_catalog_ready(row: StoreSettings) -> bool:
@@ -288,6 +312,19 @@ def _to_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsOut:
         currency_decimals=cur_decimals,
         payment_methods=_payment_methods_for_row(row),
         shipping_amount=max(0, int(getattr(row, "shipping_amount", 0) or 0)),
+        promo_popup_enabled=bool(getattr(row, "promo_popup_enabled", True)),
+        promo_popup_duration_seconds=_clamp_int(
+            getattr(row, "promo_popup_duration_seconds", 6), 6, 3, 20
+        ),
+        promo_popup_interval_min_seconds=_clamp_int(
+            getattr(row, "promo_popup_interval_min_seconds", 20), 20, 10, 120
+        ),
+        promo_popup_interval_max_seconds=max(
+            _clamp_int(getattr(row, "promo_popup_interval_min_seconds", 20), 20, 10, 120),
+            _clamp_int(getattr(row, "promo_popup_interval_max_seconds", 45), 45, 10, 180),
+        ),
+        promo_popup_position=_promo_popup_position(getattr(row, "promo_popup_position", None)),
+        promo_popup_messages=_promo_popup_messages(getattr(row, "promo_popup_messages", None)),
         billing_enabled=bool(row.billing_enabled),
         billing_country=row.billing_country or "CL",
         billing_provider=row.billing_provider or "",
@@ -343,6 +380,12 @@ def _to_public_out(row: StoreSettings, db: Session | None = None) -> StoreSettin
         currency_decimals=admin.currency_decimals,
         payment_methods=admin.payment_methods,
         shipping_amount=admin.shipping_amount,
+        promo_popup_enabled=admin.promo_popup_enabled,
+        promo_popup_duration_seconds=admin.promo_popup_duration_seconds,
+        promo_popup_interval_min_seconds=admin.promo_popup_interval_min_seconds,
+        promo_popup_interval_max_seconds=admin.promo_popup_interval_max_seconds,
+        promo_popup_position=admin.promo_popup_position,
+        promo_popup_messages=admin.promo_popup_messages,
     )
 
 
@@ -631,6 +674,30 @@ class StoreSettingsService(BaseService):
             data["payment_country"] = country
         if "shipping_amount" in data and data["shipping_amount"] is not None:
             data["shipping_amount"] = max(0, int(data["shipping_amount"]))
+        if "promo_popup_enabled" in data and data["promo_popup_enabled"] is not None:
+            data["promo_popup_enabled"] = bool(data["promo_popup_enabled"])
+        if "promo_popup_duration_seconds" in data and data["promo_popup_duration_seconds"] is not None:
+            data["promo_popup_duration_seconds"] = _clamp_int(
+                data["promo_popup_duration_seconds"], 6, 3, 20
+            )
+        if "promo_popup_interval_min_seconds" in data and data["promo_popup_interval_min_seconds"] is not None:
+            data["promo_popup_interval_min_seconds"] = _clamp_int(
+                data["promo_popup_interval_min_seconds"], 20, 10, 120
+            )
+        if "promo_popup_interval_max_seconds" in data and data["promo_popup_interval_max_seconds"] is not None:
+            data["promo_popup_interval_max_seconds"] = _clamp_int(
+                data["promo_popup_interval_max_seconds"], 45, 10, 180
+            )
+        if (
+            "promo_popup_interval_min_seconds" in data
+            and "promo_popup_interval_max_seconds" in data
+            and data["promo_popup_interval_min_seconds"] > data["promo_popup_interval_max_seconds"]
+        ):
+            data["promo_popup_interval_max_seconds"] = data["promo_popup_interval_min_seconds"]
+        if "promo_popup_position" in data and data["promo_popup_position"] is not None:
+            data["promo_popup_position"] = _promo_popup_position(data["promo_popup_position"])
+        if "promo_popup_messages" in data and data["promo_popup_messages"] is not None:
+            data["promo_popup_messages"] = _promo_popup_messages(data["promo_popup_messages"])
         if "payment_methods" in data and data["payment_methods"] is not None:
             merged = merge_payment_methods(data["payment_methods"], row.payment_methods)
             data["payment_methods"] = merged

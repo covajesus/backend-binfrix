@@ -565,6 +565,54 @@ def ensure_store_settings_columns() -> list[str]:
             )
         )
 
+    if "promo_popup_enabled" not in cols:
+        pending.append(
+            (
+                "promo_popup_enabled",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN promo_popup_enabled TINYINT(1) NOT NULL DEFAULT 1",
+            )
+        )
+    if "promo_popup_duration_seconds" not in cols:
+        pending.append(
+            (
+                "promo_popup_duration_seconds",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN promo_popup_duration_seconds INT NOT NULL DEFAULT 6",
+            )
+        )
+    if "promo_popup_interval_min_seconds" not in cols:
+        pending.append(
+            (
+                "promo_popup_interval_min_seconds",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN promo_popup_interval_min_seconds INT NOT NULL DEFAULT 20",
+            )
+        )
+    if "promo_popup_interval_max_seconds" not in cols:
+        pending.append(
+            (
+                "promo_popup_interval_max_seconds",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN promo_popup_interval_max_seconds INT NOT NULL DEFAULT 45",
+            )
+        )
+    if "promo_popup_position" not in cols:
+        pending.append(
+            (
+                "promo_popup_position",
+                "ALTER TABLE store_settings "
+                "ADD COLUMN promo_popup_position VARCHAR(20) NOT NULL DEFAULT 'bottom-left'",
+            )
+        )
+    if "promo_popup_messages" not in cols:
+        pending.append(
+            (
+                "promo_popup_messages",
+                "ALTER TABLE store_settings ADD COLUMN promo_popup_messages JSON NULL",
+            )
+        )
+
     if not pending:
         _migrate_legacy_webpay_columns(cols)
         return added
@@ -612,6 +660,13 @@ def ensure_store_settings_columns() -> list[str]:
                 text(
                     "UPDATE store_settings SET payment_methods = '{}' "
                     "WHERE payment_methods IS NULL"
+                )
+            )
+        if "promo_popup_messages" in added or "promo_popup_messages" in cols:
+            conn.execute(
+                text(
+                    "UPDATE store_settings SET promo_popup_messages = '[]' "
+                    "WHERE promo_popup_messages IS NULL"
                 )
             )
 
