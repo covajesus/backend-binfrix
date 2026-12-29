@@ -68,9 +68,6 @@ async def lifespan(_: FastAPI):
         db = SessionLocal()
         try:
             seed_database(db)
-            from app.db.product_review_example_seed import seed_product_review_examples
-
-            seed_product_review_examples(db)
         finally:
             db.close()
         logger.info("Base de datos lista")

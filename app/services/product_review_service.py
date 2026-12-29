@@ -1,4 +1,4 @@
-"""Repository and service for verified-buyer reviews, imported reviews, and demonstration examples."""
+"""Repository and service for store reviews and imported historical reviews."""
 
 from datetime import datetime, timezone
 import hashlib
@@ -10,7 +10,7 @@ from app.core.exceptions import AppError, ForbiddenError, NotFoundError
 from app.models.catalog import CatalogProduct
 from app.models.customer import Customer
 from app.models.order import Order
-from app.models.product_review import ImportedProductReview, ProductReview, ProductReviewExample
+from app.models.product_review import ImportedProductReview, ProductReview
 from app.models.tenant import Tenant
 from app.schemas.product_review import (
     ALLOWED_REVIEW_STATUSES,
@@ -131,16 +131,19 @@ class ProductReviewRepository:
             .first()
         )
 
-    def list_visible_examples(self, tenant_id: str, product_id: str) -> list[ProductReviewExample]:
+    def find_test_review(
+        self, tenant_id: str, product_id: str, comment: str, rating: int
+    ) -> ProductReview | None:
         return (
-            self.db.query(ProductReviewExample)
+            self.db.query(ProductReview)
             .filter(
-                ProductReviewExample.tenant_id == tenant_id,
-                ProductReviewExample.product_id == product_id,
-                ProductReviewExample.is_visible.is_(True),
+                ProductReview.tenant_id == tenant_id,
+                ProductReview.product_id == product_id,
+                ProductReview.comment == comment,
+                ProductReview.rating == rating,
+                ProductReview.testing_status_id == 1,
             )
-            .order_by(ProductReviewExample.created_at.desc())
-            .all()
+            .first()
         )
 
     def list_authentic_for_tenant(self, tenant_id: str) -> list[ProductReview]:
@@ -148,14 +151,6 @@ class ProductReviewRepository:
             self.db.query(ProductReview)
             .filter(ProductReview.tenant_id == tenant_id)
             .order_by(ProductReview.created_at.desc())
-            .all()
-        )
-
-    def list_examples_for_tenant(self, tenant_id: str) -> list[ProductReviewExample]:
-        return (
-            self.db.query(ProductReviewExample)
-            .filter(ProductReviewExample.tenant_id == tenant_id)
-            .order_by(ProductReviewExample.created_at.desc())
             .all()
         )
 
@@ -171,13 +166,6 @@ class ProductReviewRepository:
         return (
             self.db.query(ProductReview)
             .filter(ProductReview.tenant_id == tenant_id, ProductReview.id == review_id)
-            .first()
-        )
-
-    def get_example(self, tenant_id: str, review_id: str) -> ProductReviewExample | None:
-        return (
-            self.db.query(ProductReviewExample)
-            .filter(ProductReviewExample.tenant_id == tenant_id, ProductReviewExample.id == review_id)
             .first()
         )
 
@@ -211,7 +199,6 @@ class ProductReviewRepository:
         review = ProductReview(
             tenant_id=tenant_id,
             product_id=product_id,
-            customer_id=customer.id,
             customer_name=(
                 f"{customer.first_name or ''} {customer.last_name or ''}".strip()
                 or customer.email
@@ -233,6 +220,7 @@ class ProductReviewRepository:
 
 
 def _authentic_out(review: ProductReview) -> ProductReviewOut:
+    testing = int(review.testing_status_id or 0) == 1
     return ProductReviewOut(
         id=review.id,
         product_id=review.product_id,
@@ -240,8 +228,8 @@ def _authentic_out(review: ProductReview) -> ProductReviewOut:
         rating=review.rating,
         comment=review.comment,
         created_at=review.created_at,
-        is_demo=False,
-        status=review.status,
+        is_demo=testing,
+        status="test" if testing else review.status,
     )
 
 
@@ -255,19 +243,6 @@ def _imported_out(review: ImportedProductReview) -> ProductReviewOut:
         created_at=review.created_at,
         is_demo=False,
         status="imported",
-    )
-
-
-def _example_out(example: ProductReviewExample) -> ProductReviewOut:
-    return ProductReviewOut(
-        id=example.id,
-        product_id=example.product_id,
-        customer_name=example.display_name,
-        rating=example.rating,
-        comment=example.comment,
-        created_at=example.created_at,
-        is_demo=True,
-        status="example",
     )
 
 
@@ -289,7 +264,6 @@ class ProductReviewService:
         imported = [
             _imported_out(row) for row in self.repo.list_visible_imported(tenant.id, product_id)
         ]
-        examples = [_example_out(row) for row in self.repo.list_visible_examples(tenant.id, product_id)]
         can_review = False
         reason = "Inicia sesión con tu cuenta de cliente para dejar una reseña."
         if customer is not None and customer.tenant_id == tenant.id:
@@ -299,7 +273,7 @@ class ProductReviewService:
             else:
                 reason = "Solo puedes comentar productos que hayas comprado con tu cuenta registrada."
         return ProductReviewsResponse(
-            reviews=[*authentic, *imported, *examples],
+            reviews=[*authentic, *imported],
             can_review=can_review,
             reason=reason,
         )
@@ -340,24 +314,25 @@ class ProductReviewService:
         ]
 
     def list_admin_reviews(self) -> list[ProductReviewAdminOut]:
-        """Return every stored authentic review and demonstration example for this tenant."""
+        """Return every stored review for this tenant."""
         tenant_id = self._require_tenant()
         titles = self.repo.product_titles(tenant_id)
         rows: list[ProductReviewAdminOut] = []
         for review in self.repo.list_authentic_for_tenant(tenant_id):
+            testing = int(review.testing_status_id or 0) == 1
             rows.append(
                 ProductReviewAdminOut(
                     id=review.id,
-                    kind="authentic",
+                    kind="test" if testing else "authentic",
                     product_id=review.product_id,
                     product_title=titles.get(review.product_id, ""),
                     author_name=review.customer_name,
                     rating=review.rating,
                     comment=review.comment,
-                    status=review.status,
+                    status="test" if testing else review.status,
                     is_visible=bool(review.is_visible),
-                    is_demo=False,
-                    testing_status_id=int(review.testing_status_id or 0),
+                    is_demo=testing,
+                    testing_status_id=1 if testing else 0,
                     created_at=review.created_at,
                 )
             )
@@ -378,23 +353,6 @@ class ProductReviewService:
                     created_at=review.created_at,
                 )
             )
-        for example in self.repo.list_examples_for_tenant(tenant_id):
-            rows.append(
-                ProductReviewAdminOut(
-                    id=example.id,
-                    kind="example",
-                    product_id=example.product_id,
-                    product_title=titles.get(example.product_id, ""),
-                    author_name=example.display_name,
-                    rating=example.rating,
-                    comment=example.comment,
-                    status="example",
-                    is_visible=bool(example.is_visible),
-                    is_demo=True,
-                    testing_status_id=1 if int(example.testing_status_id or 0) == 1 else 0,
-                    created_at=example.created_at,
-                )
-            )
         rows.sort(key=lambda item: item.created_at, reverse=True)
         return rows
 
@@ -408,84 +366,122 @@ class ProductReviewService:
         titles = self.repo.product_titles(tenant_id)
         authentic = self.repo.get_authentic(tenant_id, review_id)
         if authentic is not None:
-            if payload.status is not None:
-                status = payload.status.strip().lower()
-                if status not in ALLOWED_REVIEW_STATUSES:
-                    raise AppError("Estado de reseña no válido")
-                authentic.status = status
-                if status != PUBLIC_REVIEW_STATUS:
-                    authentic.is_visible = False
-                elif payload.is_visible is None:
-                    authentic.is_visible = True
-            if payload.is_visible is not None:
-                if payload.is_visible and authentic.status != PUBLIC_REVIEW_STATUS:
-                    raise AppError("Solo una reseña aprobada puede publicarse.")
+            testing = int(authentic.testing_status_id or 0) == 1
+            if testing:
+                if payload.status is not None:
+                    raise AppError("Las reseñas de prueba solo cambian de visibilidad.")
+                if payload.is_visible is None:
+                    raise AppError("Indica si la reseña de prueba debe verse.")
                 authentic.is_visible = bool(payload.is_visible)
+            else:
+                if payload.status is not None:
+                    status = payload.status.strip().lower()
+                    if status not in ALLOWED_REVIEW_STATUSES:
+                        raise AppError("Estado de reseña no válido")
+                    authentic.status = status
+                    if status != PUBLIC_REVIEW_STATUS:
+                        authentic.is_visible = False
+                    elif payload.is_visible is None:
+                        authentic.is_visible = True
+                if payload.is_visible is not None:
+                    if payload.is_visible and authentic.status != PUBLIC_REVIEW_STATUS:
+                        raise AppError("Solo una reseña aprobada puede publicarse.")
+                    authentic.is_visible = bool(payload.is_visible)
             self.repo.save()
             self.repo.db.refresh(authentic)
+            testing = int(authentic.testing_status_id or 0) == 1
             return ProductReviewAdminOut(
                 id=authentic.id,
-                kind="authentic",
+                kind="test" if testing else "authentic",
                 product_id=authentic.product_id,
                 product_title=titles.get(authentic.product_id, ""),
                 author_name=authentic.customer_name,
                 rating=authentic.rating,
                 comment=authentic.comment,
-                status=authentic.status,
+                status="test" if testing else authentic.status,
                 is_visible=bool(authentic.is_visible),
-                is_demo=False,
-                testing_status_id=int(authentic.testing_status_id or 0),
+                is_demo=testing,
+                testing_status_id=1 if testing else 0,
                 created_at=authentic.created_at,
             )
 
         imported = self.repo.get_imported(tenant_id, review_id)
-        if imported is not None:
-            if payload.status is not None:
-                raise AppError("Las reseñas importadas solo cambian de visibilidad.")
-            if payload.is_visible is None:
-                raise AppError("Indica si la reseña importada debe verse.")
-            imported.is_visible = bool(payload.is_visible)
-            self.repo.save()
-            self.repo.db.refresh(imported)
-            return ProductReviewAdminOut(
-                id=imported.id,
-                kind="imported",
-                product_id=imported.product_id,
-                product_title=titles.get(imported.product_id, ""),
-                author_name=imported.author_name,
-                rating=imported.rating,
-                comment=imported.comment,
-                status="imported",
-                is_visible=bool(imported.is_visible),
-                is_demo=False,
-                testing_status_id=int(imported.testing_status_id or 0),
-                created_at=imported.created_at,
-            )
-
-        example = self.repo.get_example(tenant_id, review_id)
-        if example is None:
+        if imported is None:
             raise NotFoundError("Reseña no encontrada")
         if payload.status is not None:
-            raise AppError("Las reseñas de demostración solo cambian de visibilidad.")
+            raise AppError("Las reseñas importadas solo cambian de visibilidad.")
         if payload.is_visible is None:
-            raise AppError("Indica si la reseña de demostración debe verse.")
-        example.is_visible = bool(payload.is_visible)
+            raise AppError("Indica si la reseña importada debe verse.")
+        imported.is_visible = bool(payload.is_visible)
         self.repo.save()
-        self.repo.db.refresh(example)
+        self.repo.db.refresh(imported)
         return ProductReviewAdminOut(
-            id=example.id,
-            kind="example",
-            product_id=example.product_id,
-            product_title=titles.get(example.product_id, ""),
-            author_name=example.display_name,
-            rating=example.rating,
-            comment=example.comment,
-            status="example",
-            is_visible=bool(example.is_visible),
-            is_demo=True,
-            testing_status_id=1 if int(example.testing_status_id or 0) == 1 else 0,
-            created_at=example.created_at,
+            id=imported.id,
+            kind="imported",
+            product_id=imported.product_id,
+            product_title=titles.get(imported.product_id, ""),
+            author_name=imported.author_name,
+            rating=imported.rating,
+            comment=imported.comment,
+            status="imported",
+            is_visible=bool(imported.is_visible),
+            is_demo=False,
+            testing_status_id=int(imported.testing_status_id or 0),
+            created_at=imported.created_at,
         )
+
+    def import_test_reviews(self, reviews: list[dict]) -> dict:
+        """Store spreadsheet test reviews in product_reviews with testing_status_id 1."""
+        tenant_id = self._require_tenant()
+        inserted = 0
+        skipped = 0
+        errors: list[dict] = []
+        for index, raw in enumerate(reviews):
+            try:
+                created = self._import_one_test(tenant_id, raw if isinstance(raw, dict) else {})
+            except AppError as exc:
+                errors.append({"index": index, "error": exc.message})
+                continue
+            if created:
+                inserted += 1
+            else:
+                skipped += 1
+        if inserted:
+            self.repo.save()
+        return {
+            "inserted": inserted,
+            "skipped_existing": skipped,
+            "errors": errors,
+            "deleted": 0,
+        }
+
+    def _import_one_test(self, tenant_id: str, raw: dict) -> bool:
+        comment = str(raw.get("comment") or "").strip()
+        if len(comment) < 3:
+            raise AppError("Cada reseña de prueba necesita el comentario original.")
+        try:
+            rating = int(raw.get("rating"))
+        except (TypeError, ValueError) as exc:
+            raise AppError("La valoración debe ser un número entero del 1 al 5.") from exc
+        if rating < 1 or rating > 5:
+            raise AppError("La valoración debe ser un número entero del 1 al 5.")
+        product = self._match_product(tenant_id, raw)
+        stored_comment = comment[:1200]
+        if self.repo.find_test_review(tenant_id, product.id, stored_comment, rating) is not None:
+            return False
+        self.repo.db.add(
+            ProductReview(
+                tenant_id=tenant_id,
+                product_id=product.id,
+                customer_name="Prueba",
+                rating=rating,
+                comment=stored_comment,
+                status="pending",
+                is_visible=False,
+                testing_status_id=1,
+            )
+        )
+        return True
 
     def import_legacy_reviews(self, reviews: list[dict]) -> dict:
         """Insert historical reviews copied from the previous website. Existing rows stay unchanged."""

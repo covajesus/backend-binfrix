@@ -65,7 +65,6 @@ def test_import_keeps_existing_reviews_and_skips_duplicates(db):
     existing = ProductReview(
         tenant_id=tenant.id,
         product_id=product.id,
-        customer_id=customer.id,
         customer_name="Ana Lopez",
         rating=4,
         comment="Texto original",

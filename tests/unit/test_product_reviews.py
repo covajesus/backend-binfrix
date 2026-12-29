@@ -1,4 +1,4 @@
-"""Moderation, visibility, and labeled demonstration reviews."""
+"""Moderation, visibility, and spreadsheet test reviews."""
 
 from datetime import date
 
@@ -8,11 +8,10 @@ from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401
 from app.db.base import Base
-from app.db.product_review_example_seed import seed_product_review_examples
 from app.models.catalog import CatalogProduct
 from app.models.customer import Customer
 from app.models.order import Order
-from app.models.product_review import ProductReview, ProductReviewExample
+from app.models.product_review import ProductReview
 from app.models.tenant import Tenant
 from app.schemas.product_review import ProductReviewCreate, ProductReviewVisibilityUpdate
 from app.services.product_review_service import ProductReviewService
@@ -82,6 +81,7 @@ def test_new_authentic_review_stays_hidden_until_approved(db):
     assert created.status == "pending"
     stored = db.query(ProductReview).filter(ProductReview.id == created.id).one()
     assert stored.testing_status_id == 0
+    assert not hasattr(stored, "customer_id") or getattr(stored, "customer_id", None) is None
     public = service.list_reviews(tenant.slug, product.id)
     assert public.reviews == []
     assert service.list_summaries(tenant.slug) == []
@@ -99,28 +99,45 @@ def test_new_authentic_review_stays_hidden_until_approved(db):
     assert summaries[0].rating_average == 5
 
 
-def test_published_examples_are_labeled_and_excluded_from_averages(db):
+def test_spreadsheet_test_reviews_stay_hidden_and_flagged(db):
     tenant, product, _customer = _tenant_graph(db)
-    inserted = seed_product_review_examples(db)
-    assert inserted == 5
-    example = db.query(ProductReviewExample).filter(ProductReviewExample.product_id == product.id).first()
-    original_comment = example.comment
     service = ProductReviewService(db, tenant_id=tenant.id)
+    result = service.import_test_reviews(
+        [
+            {
+                "sku": product.sku,
+                "rating": 5,
+                "comment": "Comentario de prueba del excel.",
+                "testing_status_id": 1,
+            }
+        ]
+    )
+    assert result["inserted"] == 1
+    stored = db.query(ProductReview).filter(ProductReview.product_id == product.id).one()
+    assert stored.testing_status_id == 1
+    assert stored.is_visible is False
+    assert stored.comment == "Comentario de prueba del excel."
+    assert stored.customer_name == "Prueba"
     assert service.list_reviews(tenant.slug, product.id).reviews == []
-
-    service.update_visibility(example.id, ProductReviewVisibilityUpdate(is_visible=True))
-    public = service.list_reviews(tenant.slug, product.id)
-    assert len(public.reviews) == 1
-    assert public.reviews[0].is_demo is True
-    assert public.reviews[0].status == "example"
-    assert example.testing_status_id == 1
     assert service.list_summaries(tenant.slug) == []
+    again = service.import_test_reviews(
+        [
+            {
+                "sku": product.sku,
+                "rating": 5,
+                "comment": "Comentario de prueba del excel.",
+                "testing_status_id": 1,
+            }
+        ]
+    )
+    assert again["inserted"] == 0
+    assert again["skipped_existing"] == 1
 
-    seed_product_review_examples(db)
-    db.refresh(example)
-    assert example.comment == original_comment
-    assert db.query(ProductReview).count() == 0
-    assert db.query(ProductReviewExample).count() == 5
+    service.update_visibility(stored.id, ProductReviewVisibilityUpdate(is_visible=True))
+    db.refresh(stored)
+    assert stored.is_visible is True
+    assert service.list_reviews(tenant.slug, product.id).reviews == []
+    assert service.list_summaries(tenant.slug) == []
 
 
 def test_visibility_patch_does_not_change_authentic_comment(db):
@@ -128,7 +145,6 @@ def test_visibility_patch_does_not_change_authentic_comment(db):
     review = ProductReview(
         tenant_id=tenant.id,
         product_id=product.id,
-        customer_id=customer.id,
         customer_name="Ana Lopez",
         rating=4,
         comment="Texto original",

@@ -1,4 +1,4 @@
-"""DTOs for verified-buyer product reviews and labeled demonstration examples."""
+"""DTOs for store product reviews and imported historical reviews."""
 
 from datetime import datetime
 
@@ -41,7 +41,7 @@ class ProductReviewSummaryOut(BaseModel):
 
 
 class ProductReviewAdminOut(BaseModel):
-    """Admin row for one authentic review or one demonstration example."""
+    """Admin row for one store review or one imported historical review."""
 
     id: str
     kind: str

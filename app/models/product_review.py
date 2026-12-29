@@ -1,4 +1,4 @@
-"""Verified-buyer product review ORM model."""
+"""Product review ORM models."""
 
 import uuid
 from datetime import datetime, timezone
@@ -14,16 +14,13 @@ def utcnow() -> datetime:
 
 
 class ProductReview(Base):
-    """Customer review linked to a verified registered-customer purchase."""
+    """Store review row. Test rows use testing_status_id 1 and stay out of public averages."""
 
     __tablename__ = "product_reviews"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), index=True)
     product_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
-    customer_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("customers.id"), index=True, nullable=False
-    )
     customer_name: Mapped[str] = mapped_column(String(160), default="", nullable=False)
     rating: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     comment: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -55,29 +52,4 @@ class ImportedProductReview(Base):
     comment: Mapped[str] = mapped_column(Text, default="", nullable=False)
     is_visible: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     testing_status_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-
-
-class ProductReviewExample(Base):
-    """Labeled demonstration review stored separately from verified-buyer reviews."""
-
-    __tablename__ = "product_review_examples"
-    __table_args__ = (
-        UniqueConstraint(
-            "tenant_id",
-            "product_id",
-            "sample_key",
-            name="uq_product_review_example_sample",
-        ),
-    )
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), index=True)
-    product_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
-    sample_key: Mapped[str] = mapped_column(String(80), nullable=False)
-    display_name: Mapped[str] = mapped_column(String(160), default="", nullable=False)
-    rating: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
-    comment: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    is_visible: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    testing_status_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
