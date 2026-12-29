@@ -204,8 +204,8 @@ class StoreSettingsOut(BaseModel):
     shipping_amount: int = 4990
     promo_popup_enabled: bool = True
     promo_popup_duration_seconds: int = 6
-    promo_popup_interval_min_seconds: int = 20
-    promo_popup_interval_max_seconds: int = 45
+    promo_popup_interval_min_seconds: int = 10
+    promo_popup_interval_max_seconds: int = 30
     promo_popup_position: str = "bottom-left"
     promo_popup_messages: list[str] = Field(default_factory=lambda: list(DEFAULT_PROMO_POPUP_MESSAGES))
     billing_enabled: bool = False
@@ -264,7 +264,7 @@ class StoreSettingsPublicOut(BaseModel):
     shipping_amount: int = 4990
     promo_popup_enabled: bool = True
     promo_popup_duration_seconds: int = 6
-    promo_popup_interval_min_seconds: int = 20
-    promo_popup_interval_max_seconds: int = 45
+    promo_popup_interval_min_seconds: int = 10
+    promo_popup_interval_max_seconds: int = 30
     promo_popup_position: str = "bottom-left"
     promo_popup_messages: list[str] = Field(default_factory=lambda: list(DEFAULT_PROMO_POPUP_MESSAGES))

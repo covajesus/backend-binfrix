@@ -317,11 +317,11 @@ def _to_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsOut:
             getattr(row, "promo_popup_duration_seconds", 6), 6, 3, 20
         ),
         promo_popup_interval_min_seconds=_clamp_int(
-            getattr(row, "promo_popup_interval_min_seconds", 20), 20, 10, 120
+            getattr(row, "promo_popup_interval_min_seconds", 10), 10, 10, 120
         ),
         promo_popup_interval_max_seconds=max(
-            _clamp_int(getattr(row, "promo_popup_interval_min_seconds", 20), 20, 10, 120),
-            _clamp_int(getattr(row, "promo_popup_interval_max_seconds", 45), 45, 10, 180),
+            _clamp_int(getattr(row, "promo_popup_interval_min_seconds", 10), 10, 10, 120),
+            _clamp_int(getattr(row, "promo_popup_interval_max_seconds", 30), 30, 10, 180),
         ),
         promo_popup_position=_promo_popup_position(getattr(row, "promo_popup_position", None)),
         promo_popup_messages=_promo_popup_messages(getattr(row, "promo_popup_messages", None)),
@@ -682,11 +682,11 @@ class StoreSettingsService(BaseService):
             )
         if "promo_popup_interval_min_seconds" in data and data["promo_popup_interval_min_seconds"] is not None:
             data["promo_popup_interval_min_seconds"] = _clamp_int(
-                data["promo_popup_interval_min_seconds"], 20, 10, 120
+                data["promo_popup_interval_min_seconds"], 10, 10, 120
             )
         if "promo_popup_interval_max_seconds" in data and data["promo_popup_interval_max_seconds"] is not None:
             data["promo_popup_interval_max_seconds"] = _clamp_int(
-                data["promo_popup_interval_max_seconds"], 45, 10, 180
+                data["promo_popup_interval_max_seconds"], 30, 10, 180
             )
         if (
             "promo_popup_interval_min_seconds" in data

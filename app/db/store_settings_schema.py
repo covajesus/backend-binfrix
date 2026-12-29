@@ -586,7 +586,7 @@ def ensure_store_settings_columns() -> list[str]:
             (
                 "promo_popup_interval_min_seconds",
                 "ALTER TABLE store_settings "
-                "ADD COLUMN promo_popup_interval_min_seconds INT NOT NULL DEFAULT 20",
+                "ADD COLUMN promo_popup_interval_min_seconds INT NOT NULL DEFAULT 10",
             )
         )
     if "promo_popup_interval_max_seconds" not in cols:
@@ -594,7 +594,7 @@ def ensure_store_settings_columns() -> list[str]:
             (
                 "promo_popup_interval_max_seconds",
                 "ALTER TABLE store_settings "
-                "ADD COLUMN promo_popup_interval_max_seconds INT NOT NULL DEFAULT 45",
+                "ADD COLUMN promo_popup_interval_max_seconds INT NOT NULL DEFAULT 30",
             )
         )
     if "promo_popup_position" not in cols:
