@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.deps import require_platform_admin
@@ -8,7 +8,11 @@ from app.models.user import User
 from app.schemas.blog_post import BlogPostCreate, BlogPostOut, BlogPostUpdate
 from app.schemas.seo_page import SeoPageCreate, SeoPageOut, SeoPageUpdate
 from app.schemas.contact_message import ContactMessageOut, ContactMessageUpdate
-from app.schemas.license import PlatformProductOut, PlatformProductPriceUpdate
+from app.schemas.license import (
+    PlatformProductCreate,
+    PlatformProductOut,
+    PlatformProductUpdate,
+)
 from app.schemas.platform_admin import (
     PlatformClientCreate,
     PlatformClientOut,
@@ -105,37 +109,7 @@ def delete_platform_license(
         raise_http(exc)
 
 
-@router.get("/products", response_model=list[PlatformProductOut])
-def list_platform_products(
-    _: User = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
-) -> list[PlatformProductOut]:
-    rows = PlatformAdminService(db).list_platform_products()
-    return [
-        PlatformProductOut(
-            id=row.id,
-            name=row.name,
-            description=row.description,
-            is_active=row.is_active,
-            monthly_amount=int(row.monthly_amount or 0),
-        )
-        for row in rows
-    ]
-
-
-@router.patch("/products/{product_id}", response_model=PlatformProductOut)
-def update_platform_product_price(
-    product_id: str,
-    payload: PlatformProductPriceUpdate,
-    _: User = Depends(require_platform_admin),
-    db: Session = Depends(get_db),
-) -> PlatformProductOut:
-    try:
-        row = PlatformAdminService(db).update_platform_product_price(
-            product_id, payload.monthly_amount
-        )
-    except AppError as exc:
-        raise_http(exc)
+def _product_out(row) -> PlatformProductOut:
     return PlatformProductOut(
         id=row.id,
         name=row.name,
@@ -143,6 +117,55 @@ def update_platform_product_price(
         is_active=row.is_active,
         monthly_amount=int(row.monthly_amount or 0),
     )
+
+
+@router.get("/products", response_model=list[PlatformProductOut])
+def list_platform_products(
+    include_inactive: bool = Query(default=False),
+    _: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> list[PlatformProductOut]:
+    rows = PlatformAdminService(db).list_platform_products(include_inactive=include_inactive)
+    return [_product_out(row) for row in rows]
+
+
+@router.post("/products", response_model=PlatformProductOut, status_code=status.HTTP_201_CREATED)
+def create_platform_product(
+    payload: PlatformProductCreate,
+    _: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> PlatformProductOut:
+    try:
+        row = PlatformAdminService(db).create_platform_product(payload)
+    except AppError as exc:
+        raise_http(exc)
+    return _product_out(row)
+
+
+@router.patch("/products/{product_id}", response_model=PlatformProductOut)
+def update_platform_product(
+    product_id: str,
+    payload: PlatformProductUpdate,
+    _: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> PlatformProductOut:
+    try:
+        row = PlatformAdminService(db).update_platform_product(product_id, payload)
+    except AppError as exc:
+        raise_http(exc)
+    return _product_out(row)
+
+
+@router.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_platform_product(
+    product_id: str,
+    _: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> None:
+    try:
+        PlatformAdminService(db).delete_platform_product(product_id)
+    except AppError as exc:
+        raise_http(exc)
 
 
 @router.get("/contact-messages", response_model=list[ContactMessageOut])

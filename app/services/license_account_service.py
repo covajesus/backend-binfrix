@@ -186,6 +186,16 @@ class LicenseAccountService(BaseService):
         tenant = self.db.get(Tenant, proof.tenant_id)
         return self._proof_out(proof, tenant.name if tenant else "")
 
+    def delete_proof(self, proof_id: str) -> None:
+        """Remove a pending or rejected proof. Approved payments stay as history."""
+        proof = self.db.get(LicensePaymentProof, proof_id)
+        if proof is None:
+            raise NotFoundError("Comprobante no encontrado")
+        if proof.status == STATUS_APPROVED:
+            raise AppError("No se puede eliminar un comprobante aprobado.")
+        self.db.delete(proof)
+        self.commit()
+
     def user_limit_for_tenant(self, tenant_id: str) -> int:
         settings = (
             self.db.query(StoreSettings)
@@ -372,6 +382,7 @@ class LicenseAccountService(BaseService):
             currency=row.currency,
             file_url=row.file_url,
             status=row.status,
+            notes=row.notes or "",
             created_at=row.created_at,
             reviewed_at=row.reviewed_at,
         )

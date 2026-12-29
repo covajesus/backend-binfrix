@@ -1,6 +1,6 @@
 """Tenant license account and platform payment-proof review."""
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_tenant_context_allow_locked, require_platform_admin
@@ -67,5 +67,20 @@ def review_platform_license_payment_proof(
 ) -> LicenseProofOut:
     try:
         return LicenseAccountService(db).review_proof(proof_id, payload.status, payload.notes)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.delete(
+    "/platform/license-payment-proofs/{proof_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_platform_license_payment_proof(
+    proof_id: str,
+    _: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> None:
+    try:
+        LicenseAccountService(db).delete_proof(proof_id)
     except AppError as exc:
         raise_http(exc)

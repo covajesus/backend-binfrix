@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.exceptions import AppError, ForbiddenError, NotFoundError
+from app.core.exceptions import AppError, ConflictError, ForbiddenError, NotFoundError
 from app.core.tenant_context import TenantContext
 from app.models.catalog import CatalogProduct
 from app.models.customer import Customer
@@ -12,6 +12,7 @@ from app.models.user import User
 from app.core.security import get_password_hash
 from app.core.roles import ROLE_CLIENT_1
 from app.schemas.dashboard import ActivityOut, DashboardOut, StatOut
+from app.schemas.license import PlatformProductCreate, PlatformProductUpdate
 from app.schemas.platform_admin import (
     PlatformClientCreate,
     PlatformClientOut,
@@ -19,6 +20,7 @@ from app.schemas.platform_admin import (
     PlatformLicenseOut,
     PlatformLicenseUpdate,
 )
+from app.utils.slugs import slugify_store_name
 from app.utils.license_plans import (
     PRINCIPAL_MEMBERSHIP_ROLE,
     list_plan_definitions,
@@ -150,6 +152,8 @@ class DashboardService(BaseService):
 
 
 class PlatformAdminService(BaseService):
+    """Platform clients, licenses, and SaaS product catalog for the superadmin."""
+
     def list_clients(self) -> list[PlatformClientOut]:
         tenants = self.db.query(Tenant).order_by(Tenant.name).all()
         results: list[PlatformClientOut] = []
@@ -264,6 +268,8 @@ class PlatformAdminService(BaseService):
         product = self.db.get(PlatformProduct, payload.platform_product_id)
         if product is None:
             raise NotFoundError("Producto Binfrix no encontrado")
+        if not product.is_active:
+            raise AppError("El producto Binfrix no está activo")
 
         existing = (
             self.db.query(TenantLicense)
@@ -362,22 +368,78 @@ class PlatformAdminService(BaseService):
         self.db.delete(license_row)
         self.commit()
 
-    def list_platform_products(self) -> list[PlatformProduct]:
-        return (
-            self.db.query(PlatformProduct)
-            .filter(PlatformProduct.is_active.is_(True))
-            .order_by(PlatformProduct.name)
-            .all()
-        )
+    def list_platform_products(self, include_inactive: bool = False) -> list[PlatformProduct]:
+        """List SaaS products. The products CRUD asks for inactive rows too."""
+        query = self.db.query(PlatformProduct)
+        if not include_inactive:
+            query = query.filter(PlatformProduct.is_active.is_(True))
+        return query.order_by(PlatformProduct.name).all()
 
-    def update_platform_product_price(self, product_id: str, monthly_amount: int) -> PlatformProduct:
-        """Set the monthly license price for one platform product."""
-        product = self.db.get(PlatformProduct, product_id)
-        if product is None:
-            raise NotFoundError("Producto Binfrix no encontrado")
+    def create_platform_product(self, payload: PlatformProductCreate) -> PlatformProduct:
+        """Create a SaaS product that licenses can sell."""
+        name = (payload.name or "").strip()
+        if not name:
+            raise AppError("El nombre del producto es obligatorio")
+        product_id = (payload.id or "").strip().lower() or slugify_store_name(name, max_length=50)
+        if not product_id:
+            raise AppError("El identificador del producto no es válido")
+        if self.db.get(PlatformProduct, product_id) is not None:
+            raise ConflictError("Ya existe un producto con ese identificador")
+        monthly_amount = int(payload.monthly_amount or 0)
         if monthly_amount < 0:
             raise AppError("El precio no puede ser negativo")
-        product.monthly_amount = int(monthly_amount)
+        product = PlatformProduct(
+            id=product_id,
+            name=name,
+            description=(payload.description or "").strip(),
+            is_active=bool(payload.is_active),
+            monthly_amount=monthly_amount,
+        )
+        self.db.add(product)
         self.commit()
         self.db.refresh(product)
         return product
+
+    def update_platform_product(self, product_id: str, payload: PlatformProductUpdate) -> PlatformProduct:
+        """Update name, description, availability, or monthly price."""
+        product = self.db.get(PlatformProduct, product_id)
+        if product is None:
+            raise NotFoundError("Producto Binfrix no encontrado")
+        if payload.name is not None:
+            name = payload.name.strip()
+            if not name:
+                raise AppError("El nombre del producto es obligatorio")
+            product.name = name
+        if payload.description is not None:
+            product.description = payload.description.strip()
+        if payload.is_active is not None:
+            product.is_active = bool(payload.is_active)
+        if payload.monthly_amount is not None:
+            if payload.monthly_amount < 0:
+                raise AppError("El precio no puede ser negativo")
+            product.monthly_amount = int(payload.monthly_amount)
+        self.commit()
+        self.db.refresh(product)
+        return product
+
+    def update_platform_product_price(self, product_id: str, monthly_amount: int) -> PlatformProduct:
+        """Set the monthly license price for one platform product."""
+        return self.update_platform_product(
+            product_id,
+            PlatformProductUpdate(monthly_amount=monthly_amount),
+        )
+
+    def delete_platform_product(self, product_id: str) -> None:
+        """Delete a SaaS product when no tenant license still uses it."""
+        product = self.db.get(PlatformProduct, product_id)
+        if product is None:
+            raise NotFoundError("Producto Binfrix no encontrado")
+        in_use = (
+            self.db.query(TenantLicense)
+            .filter(TenantLicense.platform_product_id == product_id)
+            .first()
+        )
+        if in_use is not None:
+            raise ConflictError("No se puede eliminar un producto con licencias asignadas")
+        self.db.delete(product)
+        self.commit()

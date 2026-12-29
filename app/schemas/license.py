@@ -30,8 +30,23 @@ class PlatformProductOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class PlatformProductPriceUpdate(BaseModel):
-    monthly_amount: int
+class PlatformProductCreate(BaseModel):
+    id: str | None = None
+    name: str
+    description: str = ""
+    is_active: bool = True
+    monthly_amount: int = 0
+
+
+class PlatformProductUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    is_active: bool | None = None
+    monthly_amount: int | None = None
+
+
+class PlatformProductPriceUpdate(PlatformProductUpdate):
+    """Partial product update. A price-only PATCH remains valid."""
 
 
 class LicenseOut(BaseModel):
