@@ -187,7 +187,9 @@ def _resolve_currency(db: Session | None, row: StoreSettings) -> tuple[str | Non
         if cur is not None:
             return cur.id, cur.code, cur.symbol, cur.locale, cur.decimals
     fallback_code = (getattr(row, "google_shopping_currency", None) or "CLP").strip().upper() or "CLP"
-    return getattr(row, "currency_id", None), fallback_code, "$" if fallback_code == "CLP" else fallback_code, "es-CL", 0
+    fallback_locale = "es-HN" if fallback_code == "HNL" else "es-CL"
+    fallback_symbol = "L" if fallback_code == "HNL" else ("$" if fallback_code == "CLP" else fallback_code)
+    return getattr(row, "currency_id", None), fallback_code, fallback_symbol, fallback_locale, 0
 
 
 def _to_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsOut:

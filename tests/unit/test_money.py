@@ -4,10 +4,12 @@ from app.utils.catalog_offers import asks_for_offers, compare_at_price
 from app.utils.money import format_money
 
 
-def test_format_money_uses_space_and_dot_thousands():
+def test_format_money_uses_space_and_honduras_comma_thousands():
     assert format_money(800, "L") == "L 800"
-    assert format_money(1000, "L") == "L 1.000"
-    assert format_money(1395, "L") == "L 1.395"
+    assert format_money(1000, "L") == "L 1,000"
+    assert format_money(1395, "L") == "L 1,395"
+    assert format_money(5700, "$", currency="CLP") == "$ 5.700"
+    assert format_money(5700, "L", currency="HNL", locale="es-HN") == "L 5,700"
 
 
 def test_compare_at_price_reads_regular_price_note():

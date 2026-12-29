@@ -10,6 +10,7 @@ from app.models.help_page import HelpPage
 from app.models.landing_page import LandingPage
 from app.models.store_settings import StoreSettings
 from app.models.currency import Country, Currency
+from app.models.payment_catalog import PaymentAccountType, PaymentBank, PaymentIdentityDocument
 from app.models.product_review import ProductReview
 from app.models.whatsapp import WhatsAppConversation, WhatsAppMessage
 from app.models.whatsapp_bot import WhatsAppBotFaq, WhatsAppBotPrompt
@@ -45,6 +46,9 @@ __all__ = [
     "StoreSettings",
     "Country",
     "Currency",
+    "PaymentBank",
+    "PaymentAccountType",
+    "PaymentIdentityDocument",
     "ProductReview",
     "WhatsAppConversation",
     "WhatsAppMessage",

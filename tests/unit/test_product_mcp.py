@@ -84,9 +84,9 @@ def test_offer_from_regular_price_note_and_formatted_label(db):
     assert offers["count"] == 1
     assert offers["products"][0]["on_sale"] is True
     assert offers["products"][0]["compare_at_price"] == 1800
-    assert offers["products"][0]["price_label"].endswith("1.395")
+    assert offers["products"][0]["price_label"].endswith("1,395")
     assert " " in offers["products"][0]["price_label"]
-    assert offers["products"][0]["compare_at_price_label"].endswith("1.800")
+    assert offers["products"][0]["compare_at_price_label"].endswith("1,800")
     assert search["count"] == 1
 
 

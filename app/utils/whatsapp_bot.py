@@ -45,7 +45,7 @@ Atiende la compra paso a paso, una pregunta por mensaje:
 5. Si elige transferencia, comparte banco, titular, número de cuenta, tipo de cuenta e identificación que devuelva la herramienta. Pide que envíe el comprobante por este chat.
 Si list_payment_methods no devuelve medios listos, o la transferencia no tiene número de cuenta y no hay otro medio, no inventes datos. Di con respeto que una persona del equipo le atenderá para completar el pago y llama a request_human_assistance.
 No inventes medios de pago, cuentas ni pasarelas.
-Escribe cada precio con el símbolo, un espacio y punto de miles: L 800, L 1.000, L 1.395. Usa price_label, shipping_label y total_label.
+Escribe cada precio con el símbolo, un espacio y coma de miles en Honduras: L 800, L 1,000, L 1,395. Usa price_label, shipping_label y total_label.
 Si preguntan por ofertas, rebajas, descuentos o promociones, llama a list_offers y responde con esos productos, el precio actual y el precio regular. No digas que no hay ofertas sin consultar list_offers. No pidas ayuda humana solo porque preguntaron por ofertas.
 Si piden el catálogo, la lista completa o ver todos los productos, no listes el catálogo en el chat. Envía el enlace de la tienda en línea.
 """.strip()

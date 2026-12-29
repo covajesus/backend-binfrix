@@ -60,6 +60,11 @@ def seed_countries_and_currencies(db: Session) -> None:
             db.add(currency)
             existing_currencies[(country.id, cur_code)] = currency
             changed = True
+        elif cur_code == "HNL":
+            currency = existing_currencies[(country.id, cur_code)]
+            if currency.locale != locale:
+                currency.locale = locale
+                changed = True
 
     if changed:
         db.commit()

@@ -87,12 +87,12 @@ class ShippingMcpService(BaseService):
         if row is None:
             return {"error": "Store settings not found"}
         amount = max(0, int(getattr(row, "shipping_amount", 0) or 0))
-        symbol = self._currency_symbol(row)
+        symbol, locale, currency = self._currency_meta(row)
         return {
             "tenant_scoped": True,
             "shipping_amount": amount,
             "currency_symbol": symbol,
-            "shipping_label": format_money(amount, symbol),
+            "shipping_label": format_money(amount, symbol, locale=locale, currency=currency),
             "free_shipping": amount == 0,
         }
 
@@ -117,6 +117,8 @@ class ShippingMcpService(BaseService):
         shipping_amount = int(shipping["shipping_amount"])
         total = subtotal + shipping_amount
         symbol = str(shipping["currency_symbol"] or "")
+        row = self._settings()
+        _symbol, locale, currency = self._currency_meta(row) if row is not None else ("", "", "")
         return {
             "tenant_scoped": True,
             "items": lines,
@@ -124,9 +126,9 @@ class ShippingMcpService(BaseService):
             "shipping_amount": shipping_amount,
             "total": total,
             "currency_symbol": symbol,
-            "subtotal_label": format_money(subtotal, symbol),
-            "shipping_label": format_money(shipping_amount, symbol),
-            "total_label": format_money(total, symbol),
+            "subtotal_label": format_money(subtotal, symbol, locale=locale, currency=currency),
+            "shipping_label": format_money(shipping_amount, symbol, locale=locale, currency=currency),
+            "total_label": format_money(total, symbol, locale=locale, currency=currency),
         }
 
     def _quote_line(self, raw: dict[str, Any]) -> dict[str, Any]:
@@ -172,6 +174,6 @@ class ShippingMcpService(BaseService):
             .first()
         )
 
-    def _currency_symbol(self, row: StoreSettings) -> str:
-        _cid, _code, symbol, _locale, _decimals = _resolve_currency(self.db, row)
-        return symbol or ""
+    def _currency_meta(self, row: StoreSettings) -> tuple[str, str, str]:
+        _cid, code, symbol, locale, _decimals = _resolve_currency(self.db, row)
+        return symbol or "", locale or "", code or ""

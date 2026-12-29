@@ -39,6 +39,7 @@ from app.routers import (
     social,
     mcp,
     currencies,
+    payment_catalog,
     storefront_templates,
     support_tickets,
     tenants,
@@ -191,6 +192,7 @@ app.include_router(whatsapp.router, prefix=api_prefix)
 app.include_router(social.router, prefix=api_prefix)
 app.include_router(mcp.router, prefix=api_prefix)
 app.include_router(currencies.router, prefix=api_prefix)
+app.include_router(payment_catalog.router, prefix=api_prefix)
 app.include_router(store_custom_domains.router, prefix=api_prefix)
 app.include_router(store_page_layouts.router, prefix=api_prefix)
 app.include_router(store_pages.router, prefix=api_prefix)

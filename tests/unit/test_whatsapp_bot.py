@@ -292,7 +292,7 @@ def test_bot_prompt_asks_for_images_and_payment_methods(db):
     assert "list_payment_methods" in prompt
     assert "quote_order_total" in prompt
     assert "list_offers" in prompt
-    assert "L 1.000" in prompt
+    assert "L 1,000" in prompt
     assert "número de cuenta" in prompt
 
 

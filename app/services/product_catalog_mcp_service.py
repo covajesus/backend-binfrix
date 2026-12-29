@@ -259,21 +259,25 @@ class ProductCatalogMcpService(BaseService):
             .first()
         )
 
-    def _currency_symbol(self) -> str:
+    def _currency_meta(self) -> tuple[str, str, str]:
         row = self._settings()
         if row is None:
-            return ""
+            return "", "", ""
         from app.services.store_settings_service import _resolve_currency
 
-        _cid, _code, symbol, _locale, _decimals = _resolve_currency(self.db, row)
-        return symbol or ""
+        _cid, code, symbol, locale, _decimals = _resolve_currency(self.db, row)
+        return symbol or "", locale or "", code or ""
+
+    def _currency_symbol(self) -> str:
+        symbol, _locale, _code = self._currency_meta()
+        return symbol
 
     def _store_url(self) -> str:
         row = self._settings()
         return (getattr(row, "store_url", None) or "").strip().rstrip("/") if row else ""
 
     def _summary(self, product: CatalogProduct) -> dict[str, Any]:
-        symbol = self._currency_symbol()
+        symbol, locale, currency = self._currency_meta()
         store_url = self._store_url()
         variants = self._variant_rows(product)
         prices = [int(item["price"] or 0) for item in variants if int(item.get("price") or 0) > 0]
@@ -285,13 +289,15 @@ class ProductCatalogMcpService(BaseService):
             int(product.compare_at_price or 0),
             product.description or "",
         )
-        price_label = format_money(display_price, symbol)
+        price_label = format_money(display_price, symbol, locale=locale, currency=currency)
         if price_varies:
             price_label = f"Desde {price_label}"
         labeled_variants = [
             {
                 **item,
-                "price_label": format_money(int(item.get("price") or 0), symbol),
+                "price_label": format_money(
+                    int(item.get("price") or 0), symbol, locale=locale, currency=currency
+                ),
             }
             for item in variants
         ]
@@ -305,7 +311,11 @@ class ProductCatalogMcpService(BaseService):
             "price_varies": price_varies,
             "price_label": price_label,
             "compare_at_price": regular_price or None,
-            "compare_at_price_label": format_money(regular_price, symbol) if regular_price else None,
+            "compare_at_price_label": (
+                format_money(regular_price, symbol, locale=locale, currency=currency)
+                if regular_price
+                else None
+            ),
             "on_sale": bool(regular_price),
             "stock": int(product.stock or 0),
             "url": f"{store_url}/product/{product.id}" if store_url else "",
