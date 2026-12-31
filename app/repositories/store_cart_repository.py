@@ -24,10 +24,12 @@ class StoreCartRepository(BaseRepository[StoreCart]):
             return None
         return self._base_query().filter(StoreCart.customer_id == customer_id).first()
 
-    def list_with_email(self) -> list[StoreCart]:
-        """Return carts that can receive an abandoned-cart reminder."""
+    def list_remindable(self) -> list[StoreCart]:
+        """Return carts that belong to a signed-in customer or already have an email."""
         return (
             self.db.query(StoreCart)
-            .filter(StoreCart.customer_email != "")
+            .filter(
+                (StoreCart.customer_id.isnot(None)) | (StoreCart.customer_email != "")
+            )
             .all()
         )

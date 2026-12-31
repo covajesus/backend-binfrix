@@ -92,12 +92,21 @@ class StoreCartService(BaseService):
         )
 
     def send_due_reminders(self) -> int:
-        """Email shoppers whose cart stayed idle for four hours."""
+        """Email shoppers who signed in or already entered a checkout email."""
         cutoff = utcnow() - timedelta(hours=REMINDER_HOURS)
-        carts = self.repo.list_with_email()
+        carts = self.repo.list_remindable()
         sent = 0
         for cart in carts:
             if not cart.items:
+                continue
+            if cart.customer_id:
+                customer = self.db.get(Customer, cart.customer_id)
+                if customer is None or not (customer.email or "").strip():
+                    continue
+                cart.customer_email = customer.email.strip()
+                if not cart.customer_name:
+                    cart.customer_name = f"{customer.first_name} {customer.last_name}".strip()
+            elif not (cart.customer_email or "").strip():
                 continue
             if cart.reminder_count >= MAX_REMINDERS:
                 continue

@@ -71,6 +71,7 @@ def test_attach_proof_creates_pending_transfer_payment(db):
     assert payment.status == "pending"
     assert payment.proof_url == order.payment_proof_url
     assert payment.amount == 5700
+    assert payment.paid_at == date.today()
 
 
 def test_attach_proof_rejects_non_transfer_orders(db):

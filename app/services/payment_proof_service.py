@@ -80,6 +80,7 @@ class PaymentProofService(BaseService):
                 status="pending",
                 proof_url=proof_url,
                 notes="Comprobante de transferencia recibido",
+                paid_at=today(),
                 created_at=today(),
             )
             payments.add(payment)
@@ -88,6 +89,7 @@ class PaymentProofService(BaseService):
             payment.status = "pending"
             payment.proof_url = proof_url
             payment.amount = int(order.total or 0)
+            payment.paid_at = today()
             payment.notes = "Comprobante de transferencia recibido"
 
         self.commit()

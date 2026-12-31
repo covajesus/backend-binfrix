@@ -91,7 +91,7 @@ class PaymentService(BaseService):
             setattr(payment, field, value)
 
         if payment.status == "completed" and payment.paid_at is None:
-            payment.paid_at = date.today()
+            payment.paid_at = payment.created_at if payment.proof_url else date.today()
 
         previous_status = None
         if payment.order_id:
