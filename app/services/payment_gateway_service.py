@@ -14,6 +14,7 @@ from app.payments.catalog import merge_payment_methods
 from app.schemas.payment import PaymentCreate
 from app.schemas.payment_session import PaymentSandboxCompleteOut, PaymentSessionInitOut
 from app.services.base import BaseService
+from app.services.order_lifecycle_service import OrderLifecycleService
 from app.services.order_service import OrderRepository
 from app.services.payment_service import PaymentRepository, PaymentService
 from app.services.store_settings_service import StoreSettingsRepository, StoreSettingsService
@@ -188,9 +189,11 @@ class PaymentGatewayService(BaseService):
             payment.transaction_ref = raw
             payment.method = provider_id
             payment.notes = f"Pago {provider_label} sandbox"
+        previous_status = order.status
         order.payment_status = "paid"
-        order.status = "processing"
+        OrderLifecycleService(self.db).mark_confirmed_if_paid(order)
         self.commit()
+        OrderLifecycleService(self.db).notify_status_change(order, previous_status)
         return PaymentSandboxCompleteOut(status="paid", order_number=order.order_number)
 
     def confirm_mobile_payment(
@@ -241,10 +244,11 @@ class PaymentGatewayService(BaseService):
             payment.transaction_ref = ref[:120]
             payment.notes = note
 
+        previous_status = order.status
         if sandbox:
             payment.status = "completed"
             order.payment_status = "paid"
-            order.status = "processing"
+            OrderLifecycleService(self.db).mark_confirmed_if_paid(order)
             result = "paid"
         else:
             payment.status = "pending"
@@ -255,6 +259,8 @@ class PaymentGatewayService(BaseService):
         if note not in current:
             order.notes = f"{current} | {note}".strip(" |")
         self.commit()
+        if result == "paid":
+            OrderLifecycleService(self.db).notify_status_change(order, previous_status)
         return PaymentSandboxCompleteOut(status=result, order_number=order.order_number)
 
     def _record_gateway_result(self, tenant_id: str, order, commit, provider_id: str) -> str:
@@ -280,9 +286,11 @@ class PaymentGatewayService(BaseService):
                         notes=f"Pago {label} autorizado",
                     )
                 )
+            previous_status = order.status
             order.payment_status = "paid"
-            order.status = "processing"
+            OrderLifecycleService(self.db).mark_confirmed_if_paid(order)
             self.commit()
+            OrderLifecycleService(self.db).notify_status_change(order, previous_status)
             return self._frontend_result_url(tenant_id, f"status=success&order={order.order_number}")
 
         if commit.status == "PENDING":
@@ -411,9 +419,11 @@ class PaymentGatewayService(BaseService):
                     )
                 )
 
+            previous_status = order.status
             order.payment_status = "paid"
-            order.status = "processing"
+            OrderLifecycleService(self.db).mark_confirmed_if_paid(order)
             self.commit()
+            OrderLifecycleService(self.db).notify_status_change(order, previous_status)
             return self._frontend_result_url(
                 tenant_id,
                 f"status=success&order={order.order_number}",

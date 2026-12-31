@@ -2,6 +2,8 @@ from datetime import date
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.utils.order_status import normalize_order_status
+
 
 class OrderLineItem(BaseModel):
     id: str | None = None
@@ -18,7 +20,7 @@ class OrderCreate(BaseModel):
     customer_phone: str = ""
     shipping_address: str = ""
     city: str = ""
-    status: str = "pending"
+    status: str = "processing"
     payment_status: str = "pending"
     items: list[OrderLineItem]
     shipping_amount: int = Field(default=0, ge=0)
@@ -58,6 +60,11 @@ class OrderOut(BaseModel):
     created_at: date
 
     model_config = {"from_attributes": True}
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def normalize_status(cls, value: str | None) -> str:
+        return normalize_order_status(value)
 
     @field_validator("billing", mode="before")
     @classmethod

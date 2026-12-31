@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     storefront_server_ipv4: str = "160.153.181.32"
     storefront_origin_url: str = "https://binfrix-ecommerce-e9d35.web.app"
     google_client_id: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
     # DeepSeek is billed with each tenant's own key. These are shared endpoint defaults only.
     deepseek_api_base: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-flash"

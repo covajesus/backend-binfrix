@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models.store_settings import StoreSettings
-from app.payments.catalog import merge_payment_methods
+from app.payments.catalog import merge_payment_methods, transfer_accounts, transfer_has_account_number
 from app.services.base import BaseService
 
 PAYMENT_TOOL_NAMES = frozenset({"list_payment_methods"})
@@ -113,15 +113,18 @@ class PaymentMethodsMcpService(BaseService):
         elif method_id in {"webpay", "payu", "wompi"}:
             payload["checkout_url"] = self._checkout_url(row)
         elif method_id == "transfer":
+            accounts = transfer_accounts(config)
+            primary = accounts[0] if accounts else {}
             payload["checkout_url"] = self._checkout_url(row)
-            payload["bank"] = str(config.get("bank") or "")
-            payload["account_holder"] = str(config.get("account_holder") or "")
-            payload["account_number"] = str(config.get("account_number") or "")
-            payload["account_type"] = str(config.get("account_type") or "")
-            payload["identity_number"] = str(config.get("identity_number") or "")
-            payload["ready"] = bool(payload["account_number"].strip())
+            payload["bank"] = str(primary.get("bank") or config.get("bank") or "")
+            payload["account_holder"] = str(primary.get("account_holder") or config.get("account_holder") or "")
+            payload["account_number"] = str(primary.get("account_number") or config.get("account_number") or "")
+            payload["account_type"] = str(primary.get("account_type") or config.get("account_type") or "")
+            payload["identity_number"] = str(primary.get("identity_number") or config.get("identity_number") or "")
+            payload["accounts"] = accounts
+            payload["ready"] = transfer_has_account_number(config)
             payload["note"] = (
-                "Comparte estos datos para la transferencia. "
+                "Comparte todas las cuentas de accounts para la transferencia. "
                 "Pide que envíe el comprobante por este chat. "
                 "El pedido queda pendiente hasta verificar el comprobante."
             )

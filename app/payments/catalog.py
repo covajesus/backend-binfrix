@@ -29,27 +29,71 @@ def _keep_secret(incoming: dict, previous: dict, field: str) -> str:
     return _text(previous.get(field))
 
 
+TRANSFER_ACCOUNT_KEYS = (
+    "bank",
+    "account_holder",
+    "account_number",
+    "account_type",
+    "identity_number",
+)
+
+
+def _account_fields(raw: dict | None) -> dict:
+    source = raw if isinstance(raw, dict) else {}
+    return {key: _text(source.get(key)) for key in TRANSFER_ACCOUNT_KEYS}
+
+
+def _account_has_details(account: dict) -> bool:
+    return any(_text(account.get(key)) for key in TRANSFER_ACCOUNT_KEYS)
+
+
+def transfer_accounts(raw: dict | None) -> list[dict]:
+    """Return saved transfer accounts, falling back to the legacy single-account fields."""
+    source = raw if isinstance(raw, dict) else {}
+    rows: list[dict] = []
+    incoming = source.get("accounts") if isinstance(source.get("accounts"), list) else []
+    for item in incoming:
+        if not isinstance(item, dict):
+            continue
+        account = _account_fields(item)
+        if _account_has_details(account):
+            rows.append(account)
+    if rows:
+        return rows
+    legacy = _account_fields(source)
+    return [legacy] if _account_has_details(legacy) else []
+
+
+def transfer_has_account_number(transfer: dict | None) -> bool:
+    """True when at least one transfer account number is configured."""
+    source = transfer if isinstance(transfer, dict) else {}
+    if _text(source.get("account_number")):
+        return True
+    return any(_text(account.get("account_number")) for account in transfer_accounts(source))
+
+
 def _transfer_fields(bucket: dict, raw: dict, default_enabled: bool) -> dict:
-    """Normalize a bank-transfer method bucket."""
+    """Normalize a bank-transfer method bucket and keep the first account in the legacy fields."""
+    accounts = transfer_accounts(raw)
+    primary = accounts[0] if accounts else _account_fields({})
     return {
         "enabled": _enabled(bucket, "transfer", default_enabled),
         "environment": _environment(raw.get("environment")),
-        "bank": _text(raw.get("bank")),
-        "account_holder": _text(raw.get("account_holder")),
-        "account_number": _text(raw.get("account_number")),
-        "account_type": _text(raw.get("account_type")),
-        "identity_number": _text(raw.get("identity_number")),
+        **primary,
+        "accounts": accounts,
     }
 
 
 def _copy_transfer_if_empty(target: dict, source: dict) -> dict:
     """Reuse saved bank details when a new country bucket is still empty."""
-    if _text(target.get("account_number")) or not _text(source.get("account_number")):
+    if transfer_has_account_number(target) or not transfer_has_account_number(source):
         return target
     copied = dict(target)
-    for key in ("bank", "account_holder", "account_number", "account_type", "identity_number"):
+    for key in TRANSFER_ACCOUNT_KEYS:
         if not _text(copied.get(key)):
             copied[key] = _text(source.get(key))
+    if not copied.get("accounts"):
+        copied["accounts"] = transfer_accounts(source)
     return copied
 
 
@@ -65,6 +109,7 @@ def default_payment_methods() -> dict:
                 "account_number": "",
                 "account_type": "",
                 "identity_number": "",
+                "accounts": [],
             },
         },
         "VE": {
@@ -115,6 +160,7 @@ def default_payment_methods() -> dict:
                 "account_number": "",
                 "account_type": "",
                 "identity_number": "",
+                "accounts": [],
             },
         },
         "HN": {
@@ -126,6 +172,7 @@ def default_payment_methods() -> dict:
                 "account_number": "",
                 "account_type": "",
                 "identity_number": "",
+                "accounts": [],
             },
         },
     }
@@ -157,20 +204,14 @@ def merge_payment_methods(raw: dict | None, previous: dict | None = None) -> dic
     prior_hn_transfer = prior_hn.get("transfer") if isinstance(prior_hn.get("transfer"), dict) else {}
     prior_cl = prior.get("CL") if isinstance(prior.get("CL"), dict) else {}
     prior_cl_transfer = prior_cl.get("transfer") if isinstance(prior_cl.get("transfer"), dict) else {}
-    cl_transfer_now = {
-        "bank": _text(transfer.get("bank")),
-        "account_holder": _text(transfer.get("account_holder")),
-        "account_number": _text(transfer.get("account_number")),
-        "account_type": _text(transfer.get("account_type")),
-        "identity_number": _text(transfer.get("identity_number")),
-    }
+    cl_transfer_now = _transfer_fields(cl, transfer, defaults["CL"]["transfer"]["enabled"])
 
     honduras_transfer = _copy_transfer_if_empty(
         _copy_transfer_if_empty(
             _transfer_fields(hn, hn_transfer, defaults["HN"]["transfer"]["enabled"]),
             prior_hn_transfer,
         ),
-        cl_transfer_now if _text(cl_transfer_now.get("account_number")) else prior_cl_transfer,
+        cl_transfer_now if transfer_has_account_number(cl_transfer_now) else prior_cl_transfer,
     )
 
     return {
@@ -179,15 +220,7 @@ def merge_payment_methods(raw: dict | None, previous: dict | None = None) -> dic
                 "enabled": _enabled(cl, "webpay", defaults["CL"]["webpay"]["enabled"]),
                 "environment": _environment(webpay.get("environment")),
             },
-            "transfer": {
-                "enabled": _enabled(cl, "transfer", defaults["CL"]["transfer"]["enabled"]),
-                "environment": _environment(transfer.get("environment")),
-                "bank": _text(transfer.get("bank")),
-                "account_holder": _text(transfer.get("account_holder")),
-                "account_number": _text(transfer.get("account_number")),
-                "account_type": _text(transfer.get("account_type")),
-                "identity_number": _text(transfer.get("identity_number")),
-            },
+            "transfer": _transfer_fields(cl, transfer, defaults["CL"]["transfer"]["enabled"]),
         },
         "VE": {
             "pago_movil": {
@@ -229,15 +262,7 @@ def merge_payment_methods(raw: dict | None, previous: dict | None = None) -> dic
                 "private_key": _keep_secret(wompi, prior_wompi, "private_key"),
                 "integrity": _keep_secret(wompi, prior_wompi, "integrity"),
             },
-            "transfer": {
-                "enabled": _enabled(co, "transfer", True),
-                "environment": _environment(co_transfer.get("environment")),
-                "bank": _text(co_transfer.get("bank")),
-                "account_holder": _text(co_transfer.get("account_holder")),
-                "account_number": _text(co_transfer.get("account_number")),
-                "account_type": _text(co_transfer.get("account_type")),
-                "identity_number": _text(co_transfer.get("identity_number")),
-            },
+            "transfer": _transfer_fields(co, co_transfer, True),
         },
         "HN": {
             "transfer": honduras_transfer,

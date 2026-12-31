@@ -2,7 +2,7 @@
 
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import ForbiddenError, NotFoundError
+from app.core.exceptions import AppError, ForbiddenError, NotFoundError
 from app.models.catalog import CatalogProduct
 from app.models.category import Category
 from app.models.customer import Customer
@@ -15,7 +15,10 @@ from app.models.tenant import Tenant
 from app.schemas.order import OrderCreate
 from app.schemas.store_settings import StoreSettingsPublicOut
 from app.services.base import BaseService
+from app.services.order_email_service import OrderEmailService
+from app.services.order_lifecycle_service import OrderLifecycleService
 from app.services.store_settings_service import StoreSettingsService
+from app.utils.order_status import ORDER_PROCESSING
 from app.utils.orders import calc_order_total, generate_order_number, normalize_line_items, today
 
 
@@ -222,6 +225,14 @@ class StoreService(BaseService):
             if not city:
                 city = customer.city
 
+        OrderLifecycleService(self.db).require_checkout_contact(
+            customer_name=customer_name,
+            customer_email=customer_email,
+            customer_phone=customer_phone,
+            shipping_address=payload.shipping_address,
+            city=city,
+        )
+
         order = Order(
             tenant_id=tenant.id,
             order_number=generate_order_number(count),
@@ -231,7 +242,7 @@ class StoreService(BaseService):
             customer_phone=customer_phone,
             shipping_address=payload.shipping_address,
             city=city,
-            status="pending",
+            status=ORDER_PROCESSING,
             payment_status="pending",
             payment_method=(payload.payment_method or "").strip(),
             items=items,
@@ -242,6 +253,8 @@ class StoreService(BaseService):
         self.db.add(order)
         self.commit()
         self.db.refresh(order)
+        if (order.payment_method or "").strip().lower() != "transfer":
+            OrderEmailService(self.db).send_purchase_confirmation(order)
         return order
 
     def _configured_shipping(self, tenant_id: str) -> int:

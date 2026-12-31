@@ -4,6 +4,8 @@ from app.models.order import Order
 from app.repositories.base import BaseRepository
 from app.schemas.order import OrderCreate, OrderUpdate
 from app.services.base import BaseService
+from app.services.order_lifecycle_service import OrderLifecycleService
+from app.utils.order_status import ORDER_PROCESSING, normalize_order_status
 from app.utils.orders import calc_order_total, generate_order_number, normalize_line_items, today
 
 
@@ -37,7 +39,7 @@ class OrderService(BaseService):
             customer_phone=payload.customer_phone,
             shipping_address=payload.shipping_address,
             city=payload.city,
-            status=payload.status,
+            status=normalize_order_status(payload.status) or ORDER_PROCESSING,
             payment_status=payload.payment_status,
             payment_method=(payload.payment_method or "").strip(),
             items=items,
@@ -51,6 +53,8 @@ class OrderService(BaseService):
 
     def update_order(self, order_id: str, payload: OrderUpdate) -> Order:
         order = self.repo.get_by_id(order_id)
+        previous_status = order.status
+        previous_payment = order.payment_status
         data = payload.model_dump(exclude_unset=True)
         if "items" in data and data["items"] is not None:
             items = normalize_line_items(data["items"])
@@ -58,11 +62,20 @@ class OrderService(BaseService):
             order.total = calc_order_total(items)
             data.pop("items")
 
+        if "status" in data and data["status"] is not None:
+            data["status"] = normalize_order_status(data["status"])
+
         for field, value in data.items():
             setattr(order, field, value)
 
+        lifecycle = OrderLifecycleService(self.db)
+        if previous_payment != "paid" and order.payment_status == "paid":
+            lifecycle.mark_confirmed_if_paid(order)
+
         self.commit()
-        return self.repo.refresh(order)
+        order = self.repo.refresh(order)
+        lifecycle.notify_status_change(order, previous_status)
+        return order
 
     def delete_order(self, order_id: str) -> None:
         order = self.repo.get_by_id(order_id)

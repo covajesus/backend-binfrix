@@ -24,7 +24,7 @@ class Order(Base):
     customer_phone: Mapped[str] = mapped_column(String(50), default="")
     shipping_address: Mapped[str] = mapped_column(String(500), default="")
     city: Mapped[str] = mapped_column(String(120), default="")
-    status: Mapped[str] = mapped_column(String(30), default="pending")
+    status: Mapped[str] = mapped_column(String(30), default="processing")
     payment_status: Mapped[str] = mapped_column(String(30), default="pending")
     payment_method: Mapped[str] = mapped_column(String(30), default="")
     payment_proof_url: Mapped[str] = mapped_column(String(1024), default="")

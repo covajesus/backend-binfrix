@@ -10,6 +10,7 @@ from app.models.payment import Payment
 from app.models.tenant import Tenant
 from app.services.base import BaseService
 from app.services.media_service import MediaService
+from app.services.order_email_service import OrderEmailService
 from app.services.payment_service import PaymentRepository
 from app.utils.payments import generate_payment_number, today
 
@@ -60,6 +61,7 @@ class PaymentProofService(BaseService):
                 raise AppError("Este pedido no se paga por transferencia", 400)
             order.payment_method = "transfer"
 
+        already_confirmed = bool(order.payment_proof_url)
         proof_url = MediaService().save_bytes(content)
         order.payment_proof_url = proof_url
         order.payment_status = "pending"
@@ -90,4 +92,6 @@ class PaymentProofService(BaseService):
 
         self.commit()
         self.db.refresh(order)
+        if not already_confirmed:
+            OrderEmailService(self.db).send_purchase_confirmation(order)
         return order

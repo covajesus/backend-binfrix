@@ -100,6 +100,43 @@ def test_honduras_lists_only_transfer(db):
     assert result["methods"][0]["account_number"] == "998877"
 
 
+def test_honduras_lists_every_transfer_account(db):
+    _seed_payments(
+        db,
+        "tenant-hn-many",
+        "comfy-many",
+        "HN",
+        {
+            "HN": {
+                "transfer": {
+                    "enabled": True,
+                    "environment": "sandbox",
+                    "accounts": [
+                        {
+                            "bank": "BAC Credomatic",
+                            "account_holder": "Yankel Fernandez",
+                            "account_number": "111",
+                        },
+                        {
+                            "bank": "Banco Ficohsa",
+                            "account_holder": "Yankel Fernandez",
+                            "account_number": "222",
+                        },
+                    ],
+                },
+            },
+        },
+    )
+
+    result = PaymentMethodsMcpService(db, "tenant-hn-many").list_payment_methods()
+
+    assert result["methods"][0]["account_number"] == "111"
+    assert [row["bank"] for row in result["methods"][0]["accounts"]] == [
+        "BAC Credomatic",
+        "Banco Ficohsa",
+    ]
+
+
 def test_list_payment_methods_omits_secrets_and_other_tenants(db):
     _seed_payments(
         db,

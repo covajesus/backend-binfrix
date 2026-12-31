@@ -45,6 +45,10 @@ class PaymentService(BaseService):
         if order is None:
             return
         order.payment_status = map_payment_status_to_order(payment_status)
+        if order.payment_status == "paid":
+            from app.services.order_lifecycle_service import OrderLifecycleService
+
+            OrderLifecycleService(self.db).mark_confirmed_if_paid(order)
 
     def list_payments(self) -> list[Payment]:
         return self.repo.list_all(order_by=Payment.created_at.desc())
@@ -76,7 +80,9 @@ class PaymentService(BaseService):
         self.repo.add(payment)
         self._sync_order_payment(payment.order_id, payment.status)
         self.commit()
-        return self.repo.refresh(payment)
+        payment = self.repo.refresh(payment)
+        self._notify_if_confirmed(payment.order_id)
+        return payment
 
     def update_payment(self, payment_id: str, payload: PaymentUpdate) -> Payment:
         payment = self.repo.get_by_id(payment_id)
@@ -87,9 +93,29 @@ class PaymentService(BaseService):
         if payment.status == "completed" and payment.paid_at is None:
             payment.paid_at = date.today()
 
+        previous_status = None
+        if payment.order_id:
+            order = self.db.get(Order, payment.order_id)
+            previous_status = order.status if order else None
         self._sync_order_payment(payment.order_id, payment.status)
         self.commit()
-        return self.repo.refresh(payment)
+        payment = self.repo.refresh(payment)
+        if previous_status is not None:
+            self._notify_if_confirmed(payment.order_id, previous_status)
+        return payment
+
+    def _notify_if_confirmed(self, order_id: str | None, previous_status: str | None = None) -> None:
+        if not order_id:
+            return
+        order = self.db.get(Order, order_id)
+        if order is None:
+            return
+        from app.services.order_lifecycle_service import OrderLifecycleService
+
+        OrderLifecycleService(self.db).notify_status_change(
+            order,
+            previous_status or "processing",
+        )
 
     def delete_payment(self, payment_id: str) -> None:
         payment = self.repo.get_by_id(payment_id)
