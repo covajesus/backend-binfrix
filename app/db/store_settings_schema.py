@@ -613,6 +613,18 @@ def ensure_store_settings_columns() -> list[str]:
             )
         )
 
+    smtp_columns = {
+        "smtp_host": "ALTER TABLE store_settings ADD COLUMN smtp_host VARCHAR(255) NOT NULL DEFAULT ''",
+        "smtp_port": "ALTER TABLE store_settings ADD COLUMN smtp_port INT NOT NULL DEFAULT 587",
+        "smtp_user": "ALTER TABLE store_settings ADD COLUMN smtp_user VARCHAR(255) NOT NULL DEFAULT ''",
+        "smtp_password": "ALTER TABLE store_settings ADD COLUMN smtp_password TEXT NULL",
+        "smtp_from": "ALTER TABLE store_settings ADD COLUMN smtp_from VARCHAR(255) NOT NULL DEFAULT ''",
+        "smtp_use_tls": "ALTER TABLE store_settings ADD COLUMN smtp_use_tls TINYINT(1) NOT NULL DEFAULT 1",
+    }
+    for name, sql in smtp_columns.items():
+        if name not in cols:
+            pending.append((name, sql))
+
     if not pending:
         _migrate_legacy_webpay_columns(cols)
         return added

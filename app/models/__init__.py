@@ -5,6 +5,7 @@ from app.models.customer import Customer
 from app.models.license import TenantLicense
 from app.models.license_account import LicensePaymentProof, TenantLicenseAccount
 from app.models.order import Order
+from app.models.store_cart import StoreCart
 from app.models.payment import Payment
 from app.models.slider import Slider
 from app.models.help_page import HelpPage
@@ -43,6 +44,7 @@ __all__ = [
     "CatalogProduct",
     "Customer",
     "Order",
+    "StoreCart",
     "Payment",
     "Slider",
     "HelpPage",

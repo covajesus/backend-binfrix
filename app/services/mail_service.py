@@ -4,45 +4,92 @@ from __future__ import annotations
 
 import logging
 import smtplib
+from dataclasses import dataclass
 from email.message import EmailMessage
 
+from sqlalchemy.orm import Session
+
 from app.config import get_settings
+from app.models.store_settings import StoreSettings
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class SmtpConfig:
+    host: str
+    port: int
+    user: str
+    password: str
+    from_email: str
+    use_tls: bool
 
 
 class MailService:
     """SMTP mailer. Missing configuration skips delivery without failing checkout."""
 
+    def __init__(self, smtp: SmtpConfig | None = None):
+        self.smtp = smtp or self._from_env()
+
+    @classmethod
+    def for_tenant(cls, db: Session, tenant_id: str) -> "MailService":
+        """Prefer the store SMTP settings, then fall back to server env vars."""
+        row = db.query(StoreSettings).filter(StoreSettings.tenant_id == tenant_id).first()
+        if row is not None:
+            host = (getattr(row, "smtp_host", None) or "").strip()
+            from_email = (getattr(row, "smtp_from", None) or "").strip()
+            user = (getattr(row, "smtp_user", None) or "").strip()
+            if host and (from_email or user):
+                return cls(
+                    SmtpConfig(
+                        host=host,
+                        port=int(getattr(row, "smtp_port", 587) or 587),
+                        user=user,
+                        password=(getattr(row, "smtp_password", None) or ""),
+                        from_email=from_email or user,
+                        use_tls=bool(getattr(row, "smtp_use_tls", True)),
+                    )
+                )
+        return cls()
+
     def is_configured(self) -> bool:
-        settings = get_settings()
-        return bool(settings.smtp_host and (settings.smtp_from or settings.smtp_user))
+        return bool(self.smtp.host and (self.smtp.from_email or self.smtp.user))
 
     def send(self, to_email: str, subject: str, text_body: str, html_body: str) -> bool:
         """Deliver one message. Returns False when mail is skipped or SMTP fails."""
         recipient = (to_email or "").strip()
         if not recipient:
             return False
-        settings = get_settings()
         if not self.is_configured():
             logger.warning("Order email skipped because SMTP is not configured")
             return False
 
         message = EmailMessage()
         message["Subject"] = subject
-        message["From"] = settings.smtp_from or settings.smtp_user
+        message["From"] = self.smtp.from_email or self.smtp.user
         message["To"] = recipient
         message.set_content(text_body)
         message.add_alternative(html_body, subtype="html")
 
         try:
-            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as client:
-                if settings.smtp_use_tls:
+            with smtplib.SMTP(self.smtp.host, self.smtp.port, timeout=20) as client:
+                if self.smtp.use_tls:
                     client.starttls()
-                if settings.smtp_user:
-                    client.login(settings.smtp_user, settings.smtp_password)
+                if self.smtp.user:
+                    client.login(self.smtp.user, self.smtp.password)
                 client.send_message(message)
             return True
         except Exception:
             logger.exception("Could not send order email to %s", recipient)
             return False
+
+    def _from_env(self) -> SmtpConfig:
+        settings = get_settings()
+        return SmtpConfig(
+            host=settings.smtp_host,
+            port=settings.smtp_port,
+            user=settings.smtp_user,
+            password=settings.smtp_password,
+            from_email=settings.smtp_from or settings.smtp_user,
+            use_tls=settings.smtp_use_tls,
+        )

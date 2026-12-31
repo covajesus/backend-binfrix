@@ -74,6 +74,12 @@ class StoreSettingsUpdate(BaseModel):
     support_label: str | None = None
     support_href: str | None = None
     contact_email: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int | None = Field(default=None, ge=1, le=65535)
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    smtp_use_tls: bool | None = None
     store_url: str | None = None
     store_logo_url: str | None = None
     store_favicon_url: str | None = None
@@ -171,6 +177,13 @@ class StoreSettingsOut(BaseModel):
     support_label: str
     support_href: str
     contact_email: str
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password_configured: bool = False
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
+    smtp_ready: bool = False
     store_url: str
     store_logo_url: str
     store_favicon_url: str = ""

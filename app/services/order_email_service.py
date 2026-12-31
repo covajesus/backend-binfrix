@@ -18,7 +18,8 @@ class OrderEmailService:
 
     def __init__(self, db: Session, mailer: MailService | None = None):
         self.db = db
-        self.mailer = mailer or MailService()
+        self.mailer = mailer
+        self._default_mailer = mailer
 
     def send_purchase_confirmation(self, order: Order) -> bool:
         """Email the customer after checkout is complete."""
@@ -66,7 +67,8 @@ class OrderEmailService:
     ) -> bool:
         text_body = self._text_body(order, intro, status_label, currency)
         html_body = self._html_body(order, store_name, intro, status_label, currency)
-        return self.mailer.send(order.customer_email, subject, text_body, html_body)
+        mailer = self._default_mailer or MailService.for_tenant(self.db, order.tenant_id)
+        return mailer.send(order.customer_email, subject, text_body, html_body)
 
     def _money(self, amount: int, currency: str) -> str:
         formatted = f"{int(amount or 0):,}".replace(",", ".")

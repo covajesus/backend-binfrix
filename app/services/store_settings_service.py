@@ -279,6 +279,19 @@ def _to_out(row: StoreSettings, db: Session | None = None) -> StoreSettingsOut:
         support_label=row.support_label or "",
         support_href=row.support_href or "/help",
         contact_email=row.contact_email or "",
+        smtp_host=(getattr(row, "smtp_host", None) or "").strip(),
+        smtp_port=int(getattr(row, "smtp_port", 587) or 587),
+        smtp_user=(getattr(row, "smtp_user", None) or "").strip(),
+        smtp_password_configured=bool((getattr(row, "smtp_password", None) or "").strip()),
+        smtp_from=(getattr(row, "smtp_from", None) or "").strip(),
+        smtp_use_tls=bool(getattr(row, "smtp_use_tls", True)),
+        smtp_ready=bool(
+            (getattr(row, "smtp_host", None) or "").strip()
+            and (
+                (getattr(row, "smtp_from", None) or "").strip()
+                or (getattr(row, "smtp_user", None) or "").strip()
+            )
+        ),
         store_url=row.store_url or "",
         store_logo_url=row.store_logo_url or "",
         store_favicon_url=(getattr(row, "store_favicon_url", None) or "").strip(),
@@ -723,6 +736,18 @@ class StoreSettingsService(BaseService):
             billing_key = (data.pop("billing_api_key") or "").strip()
             if billing_key:
                 row.billing_api_key = billing_key
+        if "smtp_password" in data:
+            smtp_password = (data.pop("smtp_password") or "").strip()
+            if smtp_password:
+                row.smtp_password = smtp_password
+        if "smtp_host" in data and data["smtp_host"] is not None:
+            data["smtp_host"] = data["smtp_host"].strip()
+        if "smtp_user" in data and data["smtp_user"] is not None:
+            data["smtp_user"] = data["smtp_user"].strip()
+        if "smtp_from" in data and data["smtp_from"] is not None:
+            data["smtp_from"] = data["smtp_from"].strip()
+        if "smtp_use_tls" in data and data["smtp_use_tls"] is not None:
+            data["smtp_use_tls"] = bool(data["smtp_use_tls"])
         if "billing_username" in data and data["billing_username"] is not None:
             data["billing_username"] = data["billing_username"].strip()
         if "billing_branch" in data and data["billing_branch"] is not None:

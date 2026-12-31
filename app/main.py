@@ -48,6 +48,7 @@ from app.routers import (
     tenants,
 )
 from app.middleware.custom_domain_cors import CustomDomainCORSMiddleware
+from app.services.store_cart_service import StoreCartService
 from app.services.store_custom_domain_service import StoreCustomDomainService
 
 settings = get_settings()
@@ -87,11 +88,24 @@ async def lifespan(_: FastAPI):
             finally:
                 db.close()
 
+    async def _remind_abandoned_carts() -> None:
+        while True:
+            await asyncio.sleep(900)
+            db = SessionLocal()
+            try:
+                StoreCartService(db).send_due_reminders()
+            except Exception:
+                logger.exception("Error enviando recordatorios de carrito")
+            finally:
+                db.close()
+
     watcher = asyncio.create_task(_verify_pending_domains())
+    cart_reminders = asyncio.create_task(_remind_abandoned_carts())
     try:
         yield
     finally:
         watcher.cancel()
+        cart_reminders.cancel()
 
 
 app = FastAPI(

@@ -38,7 +38,9 @@ from app.schemas.store_auth import (
     CustomerShippingAddressOut,
     CustomerShippingAddressUpdate,
 )
+from app.schemas.store_cart import StoreCartOut, StoreCartUpdate
 from app.schemas.store_settings import StoreSettingsPublicOut
+from app.services.store_cart_service import StoreCartService
 from app.schemas.custom_storefront_template import CustomStorefrontTemplatePublicOut
 from app.schemas.payment import PaymentOut
 from app.services.custom_storefront_template_service import CustomStorefrontTemplateService
@@ -351,6 +353,32 @@ def store_create_product_review(
 ) -> ProductReviewOut:
     try:
         return ProductReviewService(db).create_review(tenant_slug, item_id, customer, payload)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.get("/{tenant_slug}/cart", response_model=StoreCartOut)
+def store_get_cart(
+    tenant_slug: str,
+    cart_id: str = "",
+    db: Session = Depends(get_db),
+    customer: Customer | None = Depends(get_optional_store_customer),
+) -> StoreCartOut:
+    try:
+        return StoreCartService(db).get_cart(tenant_slug, cart_id, customer)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.put("/{tenant_slug}/cart", response_model=StoreCartOut)
+def store_save_cart(
+    tenant_slug: str,
+    payload: StoreCartUpdate,
+    db: Session = Depends(get_db),
+    customer: Customer | None = Depends(get_optional_store_customer),
+) -> StoreCartOut:
+    try:
+        return StoreCartService(db).save_cart(tenant_slug, payload, customer)
     except AppError as exc:
         raise_http(exc)
 

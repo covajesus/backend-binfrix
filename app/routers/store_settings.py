@@ -7,6 +7,7 @@ from app.core.exceptions import AppError, raise_http
 from app.core.tenant_context import TenantContext
 from app.db.session import get_db
 from app.schemas.store_settings import StoreSettingsOut, StoreSettingsUpdate
+from app.services.mail_service import MailService
 from app.services.store_settings_service import StoreSettingsService
 from app.services.product_catalog_mcp_service import product_mcp_url
 from app.services.whatsapp_service import request_public_api_base, whatsapp_webhook_url
@@ -65,5 +66,30 @@ def update_store_settings(
             request,
             ctx.tenant.id,
         )
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.post("/mail/test")
+def send_store_mail_test(
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Send a test message to the store contact email using the saved SMTP settings."""
+    try:
+        settings = _service(ctx, db).get_settings()
+        recipient = (settings.contact_email or settings.smtp_from or settings.smtp_user or "").strip()
+        if not recipient:
+            raise AppError("Configura un correo de contacto o el remitente SMTP")
+        mailer = MailService.for_tenant(db, ctx.tenant.id)
+        sent = mailer.send(
+            recipient,
+            "Correo de prueba de la tienda",
+            "Este es un correo de prueba. El envío saliente quedó configurado.",
+            "<p>Este es un correo de prueba. El envío saliente quedó configurado.</p>",
+        )
+        if not sent:
+            raise AppError("No se pudo enviar el correo. Revisa el servidor SMTP, usuario y contraseña.")
+        return {"sent": True, "recipient": recipient}
     except AppError as exc:
         raise_http(exc)
