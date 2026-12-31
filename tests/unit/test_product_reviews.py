@@ -238,3 +238,22 @@ def test_assign_customer_requires_test_review(db):
         assert "testing_status_id 1" in str(exc)
 
 
+def test_admin_can_delete_a_pending_review(db):
+    tenant, product, customer = _tenant_graph(db)
+    review = ProductReview(
+        tenant_id=tenant.id,
+        product_id=product.id,
+        customer_id=customer.id,
+        customer_name="Ana Lopez",
+        rating=5,
+        comment="Texto pendiente",
+        status_id=0,
+        is_visible=False,
+    )
+    db.add(review)
+    db.commit()
+    service = ProductReviewService(db, tenant_id=tenant.id)
+    service.delete_review(review.id)
+    assert db.query(ProductReview).filter(ProductReview.id == review.id).first() is None
+
+

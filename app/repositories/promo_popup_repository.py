@@ -41,6 +41,15 @@ class PromoPopupRepository(BaseRepository[PromoPopup]):
             .all()
         )
 
+    def list_products(self) -> list[CatalogProduct]:
+        """Return every catalog product for this tenant, including inactive rows."""
+        return (
+            self.db.query(CatalogProduct)
+            .filter(CatalogProduct.tenant_id == self.tenant_id)
+            .order_by(CatalogProduct.title)
+            .all()
+        )
+
     def settings_row(self) -> StoreSettings | None:
         return (
             self.db.query(StoreSettings)

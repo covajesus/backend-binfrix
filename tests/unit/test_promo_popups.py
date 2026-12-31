@@ -74,18 +74,36 @@ def test_public_list_seeds_title_comment_and_photo():
     )
 
     second = service.list_public("comfy")
-    assert second[0].title == "Edredón de algodón"
+    assert second[0].title == "Edredón"
     assert second[0].comment == "Descubre este producto."
-    assert second[0].image_url == "https://cdn.example/new.jpg"
+    assert second[0].image_url == "https://cdn.example/ed.jpg"
     assert db.query(PromoPopup).count() == 1
 
 
-def test_hidden_popup_stays_out_of_the_public_list():
+def test_catalog_title_and_photo_refresh_the_popup_row():
+    db = _session()
+    tenant = _seed_store(db)
+    service = PromoPopupService(db, tenant_id=tenant.id)
+    service.list_public("comfy")
+    product = db.query(CatalogProduct).filter(CatalogProduct.id == "prod-1").one()
+    product.title = "Edredón de algodón"
+    product.images = ["https://cdn.example/new.jpg"]
+    db.commit()
+    service.sync_from_catalog()
+    row = db.query(PromoPopup).one()
+    assert row.title == "Edredón de algodón"
+    assert row.image_url == "https://cdn.example/new.jpg"
+
+
+def test_inactive_product_hides_the_popup_without_deleting_it():
     db = _session()
     _seed_store(db)
     service = PromoPopupService(db, tenant_id="tenant-comfy")
     service.list_admin()
-    row = db.query(PromoPopup).one()
-    service.update(row.id, PromoPopupUpdate(is_visible=False))
+    product = db.query(CatalogProduct).filter(CatalogProduct.id == "prod-1").one()
+    product.status = "inactive"
+    db.commit()
+    service.sync_from_catalog()
     assert service.list_public("comfy") == []
     assert db.query(PromoPopup).count() == 1
+    assert db.query(PromoPopup).one().is_visible is False

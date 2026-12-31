@@ -6,6 +6,7 @@ from app.models.catalog import CatalogProduct
 from app.repositories.base import BaseRepository
 from app.schemas.catalog import CatalogProductCreate, CatalogProductUpdate
 from app.services.base import BaseService
+from app.services.promo_popup_service import PromoPopupService
 from app.utils.catalog import normalize_catalog_payload
 
 
@@ -29,7 +30,9 @@ class CatalogService(BaseService):
         product = CatalogProduct(tenant_id=self.repo.tenant_id, **data)
         self.repo.add(product)
         self.commit()
-        return self.repo.refresh(product)
+        product = self.repo.refresh(product)
+        self._sync_promo_popups()
+        return product
 
     def update_product(
         self, product_id: str, payload: CatalogProductUpdate
@@ -55,9 +58,16 @@ class CatalogService(BaseService):
         for field in data:
             setattr(product, field, data[field])
         self.commit()
-        return self.repo.refresh(product)
+        product = self.repo.refresh(product)
+        self._sync_promo_popups()
+        return product
 
     def delete_product(self, product_id: str) -> None:
         product = self.repo.get_by_id(product_id)
         self.repo.delete(product)
         self.commit()
+        self._sync_promo_popups()
+
+    def _sync_promo_popups(self) -> None:
+        """Keep internal promo popup rows aligned with the current catalog."""
+        PromoPopupService(self.db, tenant_id=self.repo.tenant_id).sync_from_catalog()

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import AppError, NotFoundError
 from app.models.catalog import CatalogProduct
 from app.models.promo_popup import PromoPopup
+from app.models.tenant import Tenant
 from app.repositories.promo_popup_repository import PromoPopupRepository
 from app.schemas.promo_popup import PromoPopupAdminOut, PromoPopupPublicOut, PromoPopupUpdate
 from app.schemas.store_settings import DEFAULT_PROMO_POPUP_MESSAGES
@@ -49,7 +50,7 @@ class PromoPopupService(BaseService):
         """Return visible popups that already have a title, a comment, and a photo."""
         tenant = StoreService(self.db)._get_public_tenant(tenant_slug)
         repo = PromoPopupRepository(self.db, tenant.id)
-        self._ensure_rows(repo)
+        self.sync_from_catalog(repo)
         return [
             PromoPopupPublicOut(
                 id=row.id,
@@ -64,7 +65,7 @@ class PromoPopupService(BaseService):
 
     def list_admin(self) -> list[PromoPopupAdminOut]:
         repo = self._repo()
-        self._ensure_rows(repo)
+        self.sync_from_catalog(repo)
         return [PromoPopupAdminOut.model_validate(row) for row in repo.list_ordered()]
 
     def update(self, popup_id: str, payload: PromoPopupUpdate) -> PromoPopupAdminOut:
@@ -99,23 +100,28 @@ class PromoPopupService(BaseService):
             raise NotFoundError("Tenant requerido")
         return PromoPopupRepository(self.db, self.tenant_id)
 
-    def _ensure_rows(self, repo: PromoPopupRepository) -> None:
-        """Insert missing product popups. Existing title, comment, and photo stay unchanged."""
-        settings = repo.settings_row()
+    def sync_from_catalog(self, repo: PromoPopupRepository | None = None) -> None:
+        """Refresh popup title and photo from the current catalog. Comments stay unchanged."""
+        target = repo or self._repo()
+        settings = target.settings_row()
         comments = promo_comments(getattr(settings, "promo_popup_messages", None))
-        existing = {row.product_id: row for row in repo.list_ordered()}
+        existing = {row.product_id: row for row in target.list_ordered()}
         changed = False
         next_order = max((row.sort_order for row in existing.values()), default=-1) + 1
-        for index, product in enumerate(repo.list_active_products()):
+        for index, product in enumerate(target.list_products()):
             image_url = first_product_image(product)
             title = (product.title or "").strip()
-            if not title or not image_url:
-                continue
+            eligible = product.status == "active" and bool(title) and bool(image_url)
             row = existing.get(product.id)
+            if not eligible:
+                if row is not None and row.is_visible:
+                    row.is_visible = False
+                    changed = True
+                continue
             if row is None:
-                repo.db.add(
+                target.db.add(
                     PromoPopup(
-                        tenant_id=repo.tenant_id,
+                        tenant_id=target.tenant_id,
                         product_id=product.id,
                         title=title[:255],
                         comment=comments[index % len(comments)][:280],
@@ -127,10 +133,22 @@ class PromoPopupService(BaseService):
                 next_order += 1
                 changed = True
                 continue
-            if not row.title or not row.comment or not row.image_url:
-                row.title = row.title or title[:255]
-                row.comment = row.comment or comments[index % len(comments)][:280]
-                row.image_url = row.image_url or image_url
+            next_title = title[:255]
+            if row.title != next_title or row.image_url != image_url or not row.is_visible:
+                row.title = next_title
+                row.image_url = image_url
+                row.is_visible = True
+                changed = True
+            if not row.comment:
+                row.comment = comments[index % len(comments)][:280]
                 changed = True
         if changed:
-            repo.save()
+            target.save()
+
+    def sync_all_tenants(self) -> int:
+        """Refresh popup rows for every tenant. Used by the catalog cron."""
+        synced = 0
+        for tenant in self.db.query(Tenant).all():
+            PromoPopupService(self.db, tenant_id=tenant.id).sync_from_catalog()
+            synced += 1
+        return synced

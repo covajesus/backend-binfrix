@@ -1,6 +1,6 @@
 """Admin moderation and visibility for product reviews."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_tenant_context
@@ -34,5 +34,17 @@ def update_product_review_visibility(
 ) -> ProductReviewAdminOut:
     try:
         return _service(ctx, db).update_visibility(review_id, payload)
+    except AppError as exc:
+        raise_http(exc)
+
+
+@router.delete("/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_product_review(
+    review_id: str,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> None:
+    try:
+        _service(ctx, db).delete_review(review_id)
     except AppError as exc:
         raise_http(exc)

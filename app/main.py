@@ -48,6 +48,7 @@ from app.routers import (
     tenants,
 )
 from app.middleware.custom_domain_cors import CustomDomainCORSMiddleware
+from app.services.promo_popup_service import PromoPopupService
 from app.services.store_cart_service import StoreCartService
 from app.services.store_custom_domain_service import StoreCustomDomainService
 
@@ -99,13 +100,34 @@ async def lifespan(_: FastAPI):
             finally:
                 db.close()
 
+    async def _sync_promo_popups() -> None:
+        while True:
+            await asyncio.sleep(300)
+            db = SessionLocal()
+            try:
+                PromoPopupService(db).sync_all_tenants()
+            except Exception:
+                logger.exception("Error sincronizando popups del catálogo")
+            finally:
+                db.close()
+
+    db = SessionLocal()
+    try:
+        PromoPopupService(db).sync_all_tenants()
+    except Exception:
+        logger.exception("Error sincronizando popups del catálogo al iniciar")
+    finally:
+        db.close()
+
     watcher = asyncio.create_task(_verify_pending_domains())
     cart_reminders = asyncio.create_task(_remind_abandoned_carts())
+    promo_popups = asyncio.create_task(_sync_promo_popups())
     try:
         yield
     finally:
         watcher.cancel()
         cart_reminders.cancel()
+        promo_popups.cancel()
 
 
 app = FastAPI(

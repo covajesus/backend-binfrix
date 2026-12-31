@@ -177,6 +177,11 @@ class ProductReviewRepository:
             .first()
         )
 
+    def delete(self, row: ProductReview | ImportedProductReview) -> None:
+        """Remove one review row for the current tenant."""
+        self.db.delete(row)
+        self.db.commit()
+
     def get_authentic(self, tenant_id: str, review_id: str) -> ProductReview | None:
         return (
             self.db.query(ProductReview)
@@ -502,6 +507,18 @@ class ProductReviewService:
             testing_status_id=int(imported.testing_status_id or 0),
             created_at=imported.created_at,
         )
+
+    def delete_review(self, review_id: str) -> None:
+        """Delete an authentic, test, or imported review that belongs to this tenant."""
+        tenant_id = self._require_tenant()
+        authentic = self.repo.get_authentic(tenant_id, review_id)
+        if authentic is not None:
+            self.repo.delete(authentic)
+            return
+        imported = self.repo.get_imported(tenant_id, review_id)
+        if imported is None:
+            raise NotFoundError("Reseña no encontrada")
+        self.repo.delete(imported)
 
     def import_test_reviews(self, reviews: list[dict]) -> dict:
         """Store spreadsheet test reviews in product_reviews with testing_status_id 1."""
