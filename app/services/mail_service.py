@@ -33,24 +33,26 @@ class MailService:
 
     @classmethod
     def for_tenant(cls, db: Session, tenant_id: str) -> "MailService":
-        """Prefer the store SMTP settings, then fall back to server env vars."""
+        """Send only with this store mailbox. Never reuse another tenant or a global from-address."""
         row = db.query(StoreSettings).filter(StoreSettings.tenant_id == tenant_id).first()
-        if row is not None:
-            host = (getattr(row, "smtp_host", None) or "").strip()
-            from_email = (getattr(row, "smtp_from", None) or "").strip()
-            user = (getattr(row, "smtp_user", None) or "").strip()
-            if host and (from_email or user):
-                return cls(
-                    SmtpConfig(
-                        host=host,
-                        port=int(getattr(row, "smtp_port", 587) or 587),
-                        user=user,
-                        password=(getattr(row, "smtp_password", None) or ""),
-                        from_email=from_email or user,
-                        use_tls=bool(getattr(row, "smtp_use_tls", True)),
-                    )
+        host = (getattr(row, "smtp_host", None) or "").strip() if row is not None else ""
+        from_email = (getattr(row, "smtp_from", None) or "").strip() if row is not None else ""
+        user = (getattr(row, "smtp_user", None) or "").strip() if row is not None else ""
+        password = (getattr(row, "smtp_password", None) or "") if row is not None else ""
+        if host and (from_email or user) and password:
+            return cls(
+                SmtpConfig(
+                    host=host,
+                    port=int(getattr(row, "smtp_port", 587) or 587),
+                    user=user,
+                    password=password,
+                    from_email=from_email or user,
+                    use_tls=bool(getattr(row, "smtp_use_tls", True)),
                 )
-        return cls()
+            )
+        return cls(
+            SmtpConfig(host="", port=587, user="", password="", from_email="", use_tls=True)
+        )
 
     def is_configured(self) -> bool:
         return bool(self.smtp.host and (self.smtp.from_email or self.smtp.user))
@@ -61,7 +63,7 @@ class MailService:
         if not recipient:
             return False
         if not self.is_configured():
-            logger.warning("Order email skipped because SMTP is not configured")
+            logger.warning("Store email skipped because this tenant has no outgoing mailbox configured")
             return False
 
         message = EmailMessage()
